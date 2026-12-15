@@ -13,6 +13,58 @@ function Invoke-Geometry([string]$Data) {
     }
 }
 
+# YT selection must pass validation before surface parameters are available.
+$check="YT`n0`nCHECK`n0 0`nP`n"
+$flat="110 65`n270 65`n270 15`n202 15`n190 32`n178 15`n110 15`n110 65"
+$box=@(Invoke-Geometry ($check+$flat))
+if($box[0] -ne 'OK 0' -or $box[1] -ne '160.0 50.0'){throw 'YT selection dimensions'}
+if((Invoke-Geometry ($check+"0 0`n5 0`n5 5")) -notlike 'GAP *'){throw 'YT accepted open path'}
+if((Invoke-Geometry ($check+"0 0`n5 5`n0 5`n5 0`n0 0")) -notlike 'CROSS *'){throw 'YT accepted crossing'}
+function Test-Shield([double]$ry,[double]$angle) {
+    $spec="$ry $angle`nP`n"
+    $rolled=@(Invoke-Geometry ("YT`n90`nC`n"+$spec+$flat))
+    if($rolled[0] -ne 'OK 0'){throw "YT C: $($rolled[0])"}
+    $meta=$rolled[1].Split(' ')
+    $count=[int]$meta[0]
+    if($count -lt 8 -or $count+2 -ne $rolled.Count -or [double]$meta[5] -lt 80){throw 'YT C sampling or clearance'}
+    # Known upper-left corner: two central arc lengths, then rigid tilt about the pole.
+    $t=$angle*[math]::PI/180
+    $y=25.0
+    $h=90.0
+    if($ry -gt 0){$y=$ry*[math]::Sin(25/$ry); $h-=$ry*(1-[math]::Cos(25/$ry))}
+    $x=190-$h*[math]::Sin(80/90)
+    $v=40+$y*[math]::Cos($t)+(90-$h*[math]::Cos(80/90))*[math]::Sin($t)
+    $corner=$rolled[2].Split(' ')
+    if([math]::Abs([double]$corner[2]-$x) -gt 1e-6 -or [math]::Abs([double]$corner[3]-$v) -gt 1e-6){throw 'YT wrong projection origin or tilt'}
+    foreach($kind in 'B','A') {
+        $k=if($kind -eq 'B'){0}else{2}
+        $path=for($i=0;$i -le $count;$i++){
+            $p=$rolled[2+($i%$count)].Split(' ')
+            $p[$k]+' '+$p[$k+1]
+        }
+        $out=@(Invoke-Geometry ("YT`n90`n$kind`n"+$spec+($path -join "`n")))
+        if($out[0] -ne 'OK 0'){throw "YT $kind $ry $angle : $($out[0])"}
+        # Conversion can subdivide chords further. Compare all original vertices in order.
+        $j=2
+        for($i=2;$i -lt $rolled.Count;$i++) {
+            $expected=$rolled[$i].Split(' ')
+            do {
+                if($j -ge $out.Count){throw "YT $kind $ry $angle : vertex $i not recovered"}
+                $actual=$out[$j].Split(' ')
+                $j++
+            } while([math]::Abs([double]$actual[$k]-[double]$expected[$k]) -gt 1e-6 -or [math]::Abs([double]$actual[$k+1]-[double]$expected[$k+1]) -gt 1e-6)
+            foreach($axis in 0..3) {
+                if([math]::Abs([double]$actual[$axis]-[double]$expected[$axis]) -gt 0.005){throw "YT $kind $ry $angle : vertex $i mismatch"}
+            }
+        }
+    }
+    Write-Output "YT: Ry $ry, tilt $angle, $count vertices; A/B/C agree within 0.005 mm."
+}
+Test-Shield 0 8
+Test-Shield 90 -12
+Test-Shield 180 8
+Test-Shield 180 0
+
 # Forward-project a known asymmetric 52 x 36 mm outline, independently of the worker.
 function Test-Reverse([double]$bend,[double]$face,[double]$tilt,[double]$shift) {
     $r=523.0/$bend

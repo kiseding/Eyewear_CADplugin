@@ -1,4 +1,4 @@
-;; TC, NX and ZX share an isolated numeric exchange file. Input entities stay intact.
+;; YT, TC, NX and ZX share an isolated numeric exchange file. Input entities stay intact.
 (defun eg:num (x) (rtos x 2 12))
 (defun eg:xy (p) (strcat (eg:num (car p)) " " (eg:num (cadr p))))
 (defun eg:stop (msg) (princ (strcat "\n[Eyewear] " msg)) (exit))
@@ -138,7 +138,7 @@
   (setq tc (= mode "TC") nx (= mode "NX") exe (strcat (getenv "APPDATA") "\\Eyewear\\Eyewear.Geometry.exe")
         doc (vla-get-ActiveDocument (vlax-get-acad-object)) layer (cond (nx "EW_ORIGINAL") (tc "EW_FILL") (T "EW_TEXT")))
   (if (or (/= 1 (getvar "WORLDUCS")) (/= 1 (getvar "TILEMODE"))) (eg:stop "请在模型空间使用世界坐标系。"))
-  (if (not (findfile exe)) (eg:stop "缺少几何组件，请运行 Eyewear 3.3 安装 / 修复。"))
+  (if (not (findfile exe)) (eg:stop "缺少几何组件，请运行 Eyewear 3.4 安装 / 修复。"))
   (if (and (setq lay (tblsearch "LAYER" layer))
            (or (< (cdr (assoc 62 lay)) 0) (/= 0 (logand 5 (cdr (assoc 70 lay))))))
     (eg:stop (strcat "请打开、解冻并解锁 " layer " 图层。")))

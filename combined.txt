@@ -9,6 +9,7 @@
 (setq target (entlast))
 (defun ct:pick-open (s) target)
 (c:yt)
+B
 S
 6*3
 (princ (list "TEST" (getvar "CTAB") (sslength (ssget "_X" '((0 . "INSERT") (8 . "PV-*")))) (ssget "_X" '((8 . "PH-*"))) (ssget "_X" '((0 . "3DSOLID")))))

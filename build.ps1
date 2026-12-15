@@ -20,9 +20,12 @@ $parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.ls
 }
 $all=$parts -join "`r`n`r`n"
 $m=[IO.File]::ReadAllText((Join-Path $root 'Eyewear.mnu'),$utf8)
-$commands=[regex]::Matches($m,'\^C\^C(\w+);') | ForEach-Object {$_.Groups[1].Value}
+$entries=[regex]::Matches($m,'\]((?:\^C\^C)?(\w+);)')
+$commands=$entries | ForEach-Object {$_.Groups[2].Value}
 foreach($cmd in $commands){if($all -notmatch "\(defun c:$cmd\s"){throw "Missing command $cmd"}}
 if($all -match '\(defun c:cp\s' -or $commands.Count -ne 21){throw 'Menu check failed'}
+if($m -notmatch '\]YT;' -or $all -notmatch '(?s)\(defun ct:yt-run .*?\(ct:pick-open .*?\(ct:yt-check rim\).*?\(initget "A B C"\)' -or
+   $all -notmatch '(?s)\(defun c:yt .*?"_I".*?\(ct:guard ''ct:yt-run\)'){throw 'YT selection must precede type prompt'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead("$root\Native.cuix")
 try {
@@ -33,7 +36,7 @@ try {
     $macros=@{}
     foreach($macro in $menus[0].SelectNodes('//MenuMacro')) { $macros[$macro.UID]=$macro.Macro.Command }
     $native=foreach($ref in $menus[1].SelectNodes('//MacroRef')) { $macros[$ref.MenuMacroID] }
-    if(($native -join '') -ne (($commands | ForEach-Object {"^C^C$_;"}) -join '')) { throw 'Native menu mismatch' }
+    if(($native -join '') -ne (($entries | ForEach-Object {$_.Groups[1].Value}) -join '')) { throw 'Native menu mismatch' }
 } finally { $zip.Dispose() }
 [IO.File]::WriteAllText("$dist\Eyewear.lsp",($all -replace '\r?\n',"`r`n"),$gb)
 [IO.File]::WriteAllText("$dist\Eyewear.mnu",($m -replace '\r?\n',"`r`n"),$gb)
@@ -41,7 +44,7 @@ try {
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if (!(Test-Path $csc)) {throw 'Install .NET Framework 4.x with the C# compiler.'}
 & $csc /nologo /target:winexe /platform:anycpu /codepage:65001 /optimize+ /r:System.Drawing.dll /r:System.Core.dll `
-    "/out:$dist\Eyewear.Geometry.exe" "$root\Geometry.cs"
+    "/out:$dist\Eyewear.Geometry.exe" "$root\Geometry.cs" "$root\Shield.cs"
 if($LASTEXITCODE -ne 0){throw 'Geometry compilation failed'}
 $targets=if ($Platform -eq 'both') { 'x86','x64' } else { $Platform }
 foreach ($arch in $targets) {

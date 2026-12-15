@@ -21,7 +21,7 @@ struct P {
     public override string ToString() { return X.ToString("0.0###########")+" "+Y.ToString("0.0###########"); }
 }
 
-static class Geometry {
+static partial class Geometry {
     const double Eps=1e-8;
     static double[] Numbers(string s) {
         return s.Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries).Select(double.Parse).ToArray();
@@ -318,6 +318,7 @@ static class Geometry {
                 string mode=input.ReadLine();
                 double tol=double.Parse(input.ReadLine());
                 if(mode=="TC") Fill(input,output,tol);
+                else if(mode=="YT") ShieldViews(input,output,tol);
                 else if(mode=="NX") ReverseLens(input,output,tol);
                 else if(mode=="ZX" && tol>0) Outline(input,output,tol);
                 else throw new InvalidDataException("INPUT");
