@@ -157,7 +157,7 @@ if ((Invoke-Geometry "TC`n0`nP`n0 0`n2 2`n2 0`n0 2`n0 0") -notlike 'CROSS *') {t
 Write-Output 'TC: one bridge, hole and island; oversized gap, branch and crossing rejected.'
 
 function Test-Outline([string]$Face,[string]$Text) {
-    $strokes = @(Invoke-Geometry "ZX`n0.01`n-10 5 60 12 0.45 0 0`n$Face`n$Text")
+    $strokes = @(Invoke-Geometry "ZX`n0.001`n-10 5 60 12 0.45 0 0`n$Face`n$Text")
     $lines = ($strokes -match '^L ').Count
     $arcs = ($strokes -match '^A ').Count
     if ($strokes[0] -ne 'OK 0' -or !$lines -or !$arcs -or ($lines+$arcs+1) -ne $strokes.Count) {throw "Unexpected ZX output: $($strokes[0])"}
@@ -176,6 +176,17 @@ function Test-Outline([string]$Face,[string]$Text) {
     Write-Output "ZX ($Face): $lines lines, $arcs arcs; closed glyph contours."
 }
 Test-Outline 'Arial' 'AB08'
+Test-Outline 'Arial' 'AB\P08'
+# CAD provides positioned runs for MTEXT. The worker must not scale them into one box.
+$header="ZX`n0.001`n"
+$upper="-10 35 60 12 0.45 0 0`nArial`nAB08"
+$lower="7 -12 24 8 -0.15 1 0`nArial`nB80"
+$one=@(Invoke-Geometry ($header+$upper))
+$two=@(Invoke-Geometry ($header+$lower))
+$both=@(Invoke-Geometry ($header+$upper+"`n"+$lower))
+if($one.Count -lt 2 -or $two.Count -lt 2 -or $both[0] -ne 'OK 0' -or
+   ($both -join "`n") -ne (($one+$two[1..($two.Count-1)]) -join "`n")) {throw 'ZX positioned runs changed during batch conversion'}
+Write-Output 'ZX: two positioned text runs match separate conversions at 0.001 mm.'
 if (Test-Path "$env:WINDIR\Fonts\msyh.ttc") {
     Test-Outline 'Microsoft YaHei' ([string][char]0x773c+[char]0x955c+'08')
 }

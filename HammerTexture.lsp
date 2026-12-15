@@ -170,18 +170,11 @@
                 polys ctrs bname1 bname2 styname
                 poly pt v npts cnt i j x y off dd dd2 ok tries xx yy seed amax)
   (princ "\n============== 锤纹阵列生成器 ==============")
-  (setq W (getreal "\n矩形宽度 W <45.0>: "))
-  (if (null W) (setq W 45.0))
-  (setq H (getreal "\n矩形高度 H <7.0>: "))
-  (if (null H) (setq H 7.0))
-  (setq pitch (getreal "\n球心间距 <1.5>: "))
-  (if (null pitch) (setq pitch 1.5))
-  (setq depth (getreal "\n锤纹深度 <0.3>: "))
-  (if (null depth) (setq depth 0.3))
-  (setq irr (getreal "\n不规则度 0-100 <70>: "))
-  (if (null irr) (setq irr 70.0))
-  (if (< irr 0.0) (setq irr 0.0))
-  (if (> irr 100.0) (setq irr 100.0))
+  (setq W (ct:real 'HTW "矩形宽度 W" 45.0 nil)
+        H (ct:real 'HTH "矩形高度 H" 7.0 nil)
+        pitch (ct:real 'HTP "球心间距" 1.5 nil)
+        depth (ct:real 'HTD "锤纹深度" 0.3 nil)
+        irr (ct:remember 'HTI (ct:num "不规则度" "%" (ct:def 'HTI 70.0) 0.0 100.0)))
   (setq irr (/ irr 100.0))
 
   ;; ---- 派生几何 ----------------------------------------------------------

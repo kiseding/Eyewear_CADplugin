@@ -71,17 +71,49 @@
   )
 )
 
-;; 参数记忆
-(defun ct:def (key fallback / a)
-  (if (setq a (assoc key *ct:last*)) (cdr a) fallback)
-)
-(defun ct:remember (key val / a)
+;; Store only validated parameter values, never entity names or drawing coordinates.
+;; Read on demand so different open drawings see the latest values.
+(setq *ct:prefs* "HKEY_CURRENT_USER\\Software\\Eyewear\\Parameters")
+(defun ct:def (key fallback / a s value)
+  (setq s (vl-catch-all-apply 'vl-registry-read (list *ct:prefs* (vl-symbol-name key))))
+  (cond
+    ((or (member key *ct:local-only*) (vl-catch-all-error-p s) (null s))
+     (if (setq a (assoc key *ct:last*)) (cdr a) fallback))
+    ((/= (type s) 'STR) fallback)
+    ((= (type fallback) 'STR) s)
+    ((not (setq value (distof s 2))) fallback)
+    ((= (type fallback) 'INT) (fix value))
+    (T value)))
+(defun ct:remember (key val / a s result)
   (if (setq a (assoc key *ct:last*))
     (setq *ct:last* (subst (cons key val) a *ct:last*))
     (setq *ct:last* (cons (cons key val) *ct:last*))
   )
-  val
-)
+  (setq s (cond ((= (type val) 'STR) val) ((= (type val) 'INT) (itoa val)) (T (rtos val 2 12))))
+  (setq result (vl-catch-all-apply 'vl-registry-write (list *ct:prefs* (vl-symbol-name key) s)))
+  (if (or (null result) (vl-catch-all-error-p result))
+    (progn
+      (if (not *ct:local-only*) (ct:warn "无法写入用户设置，参数仅在当前图纸会话内记忆。"))
+      (if (not (member key *ct:local-only*)) (setq *ct:local-only* (cons key *ct:local-only*))))
+    (setq *ct:local-only* (vl-remove key *ct:local-only*)))
+  val)
+(defun ct:real (key label initial minimum / last-value answer)
+  ;; A nil minimum means strictly positive; a zero minimum explicitly permits 0.
+  (setq last-value (ct:def key initial))
+  (if (if minimum (< last-value minimum) (<= last-value 0.0)) (setq last-value initial))
+  (while (not answer)
+    (initget (if (equal minimum 0.0) 4 6))
+    (setq answer (getreal (strcat "\n" label " <" (ct:fmt last-value) ">: ")))
+    (if (null answer) (setq answer last-value))
+    (if (and minimum (< answer minimum))
+      (progn (ct:warn (strcat "不能小于 " (ct:fmt minimum) "，请重新输入。")) (setq answer nil))))
+  (ct:remember key answer))
+(defun ct:choice (key options label initial / last-value answer)
+  (setq last-value (ct:def key initial))
+  (if (not (member last-value options)) (setq last-value initial))
+  (initget (apply 'strcat (cons (car options) (mapcar '(lambda (k) (strcat " " k)) (cdr options)))))
+  (setq answer (getkword (strcat label " <" last-value ">: ")))
+  (ct:remember key (if answer answer last-value)))
 
 ;;=====================================================================
 ;;  2. 运行环境：保存 / 恢复 / 异常中断
@@ -162,8 +194,10 @@
 ;;=====================================================================
 ;; 带默认值与范围校验的实数输入
 (defun ct:num (label unit def lo hi / v ok)
+  (if (or (< def lo) (> def hi)) (setq def nil))
   (setq ok nil)
   (while (not ok)
+    (if (null def) (initget 1))
     (setq v (getreal (strcat "\n    " label " " unit " <" (ct:fmt def) ">: ")))
     (cond
       ((null v)                  (setq v def ok T))
@@ -622,7 +656,7 @@
   (ct:remember 'THK (ct:num "圈厚度" "mm" (ct:def 'THK 3.00) 0.30 30.00))
 )
 (defun ct:ask-lens ()
-  (ct:remember 'THK (ct:num "镜片厚度" "mm" (ct:def 'THK 2.00) 0.30 30.00))
+  (ct:remember 'LENS (ct:num "镜片厚度" "mm" (ct:def 'LENS 2.00) 0.30 30.00))
 )
 (defun ct:ask-wid ()
   (ct:remember 'WID (ct:num "圈宽度" "mm" (ct:def 'WID 5.00) 0.30 40.00))
@@ -907,15 +941,11 @@
     (setq dims (ct:yt-check rim))
     (if (= 'STR (type dims)) (progn (ct:warn dims) (setq rim nil dims nil))))
   (ct:info (strcat "输入宽高 " (ct:fmt (car dims)) " × " (ct:fmt (cadr dims)) " mm。"))
-  (initget "A B C")
-  (setq kind (getkword "\n    输入轮廓 [带倾角投影(A)/不带倾角投影(B)/展平图(C)] <B>: "))
-  (if (null kind) (setq kind "B"))
+  (setq kind (ct:choice 'YTK '("A" "B" "C") "\n    输入轮廓 [带倾角投影(A)/不带倾角投影(B)/展平图(C)]" "B"))
   (if (and (/= kind "A") (setq lay (tblsearch "LAYER" "EW_YT_FRONT"))
            (or (< (cdr (assoc 62 lay)) 0) (/= (logand 5 (cdr (assoc 70 lay))) 0)))
     (ct:abort "请先打开、解冻并解锁 EW_YT_FRONT 图层。"))
-  (initget "Z Q S")
-  (setq mode (getkword (strcat "\n    片型 [柱面(Z)/球面(Q)/扫掠(S)] <" (ct:def 'YTM "S") ">: ")))
-  (setq mode (ct:remember 'YTM (if mode mode (ct:def 'YTM "S"))))
+  (setq mode (ct:choice 'YTM '("Z" "Q" "S") "\n    片型 [柱面(Z)/球面(Q)/扫掠(S)]" "S"))
   (if (and (= kind "C") (/= mode "Z")) (ct:hint "双曲面展平按中心横纵弧长近似卷回，请核对设计基准。"))
   (if (= kind "A") (ct:hint "请输入原投影所用的倾角；原图直接作为正视图。"))
   (setq bends (ct:yt-bends mode)
@@ -1436,6 +1466,7 @@
                  "   面弯 " (ct:fmt (ct:def 'FACE 0.00)) "°"
                  "   倾斜 " (ct:fmt (ct:def 'TILT 8.00)) "°"))
   (princ (strcat "\n                圈厚 " (ct:fmt (ct:def 'THK 3.00)) "mm"
+                 "   镜片厚 " (ct:fmt (ct:def 'LENS 2.00)) "mm"
                  "   圈宽 " (ct:fmt (ct:def 'WID 5.00)) "mm"
                  "   前框 " (ct:fmt (ct:def 'TW 3.00)) "mm"))
   (princ "\n   基弯常数 523（折射率 1.523），如需其他材料请修改 *ct:base*")

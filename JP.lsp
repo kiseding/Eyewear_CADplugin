@@ -125,12 +125,9 @@
     (progn (princ "\n[Eyewear] 尺寸创建失败。") (exit))))
 (defun ew:blank-p (m) (<= (- (caadr m) (caar m)) 90.00000001))
 ;; R/L name the destination side. N annotates one lens; nil is a wide frame.
-(defun ew:jp-side (m / side)
+(defun ew:jp-side (m)
   (if (ew:blank-p m)
-    (progn
-      (initget "R L N")
-      (setq side (getkword "\n镜像方式 [镜像到右侧(R)/镜像到左侧(L)/不镜像(N)] <R>: "))
-      (if side side "R"))))
+    (ct:choice 'JPS '("R" "L" "N") "\n镜像方式 [镜像到右侧(R)/镜像到左侧(L)/不镜像(N)]" "R")))
 (defun ew:jp-axis (m side)
   (cond ((equal side "R") (+ (caadr m) 10.0))
         ((equal side "L") (- (caar m) 10.0))))

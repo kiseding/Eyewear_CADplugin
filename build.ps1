@@ -24,7 +24,7 @@ $entries=[regex]::Matches($m,'\]((?:\^C\^C)?(\w+);)')
 $commands=$entries | ForEach-Object {$_.Groups[2].Value}
 foreach($cmd in $commands){if($all -notmatch "\(defun c:$cmd\s"){throw "Missing command $cmd"}}
 if($all -match '\(defun c:cp\s' -or $commands.Count -ne 21){throw 'Menu check failed'}
-if($m -notmatch '\]YT;' -or $all -notmatch '(?s)\(defun ct:yt-run .*?\(ct:pick-open .*?\(ct:yt-check rim\).*?\(initget "A B C"\)' -or
+if($m -notmatch '\]YT;' -or $all -notmatch '(?s)\(defun ct:yt-run .*?\(ct:pick-open .*?\(ct:yt-check rim\).*?\(ct:choice ''YTK ' -or
    $all -notmatch '(?s)\(defun c:yt .*?"_I".*?\(ct:guard ''ct:yt-run\)'){throw 'YT selection must precede type prompt'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead("$root\Native.cuix")
