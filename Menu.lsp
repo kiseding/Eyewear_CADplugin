@@ -43,9 +43,9 @@
     (princ (strcat "\n未找到菜单：" path)))
   (princ))
 (defun c:EWHELP ()
-  (alert (strcat "Eyewear  3.4.1   |   " (ew:host) "  " (getvar "ACADVER")
+  (alert (strcat "Eyewear  3.4.2   |   " (ew:host) "  " (getvar "ACADVER")
    "\n\nJP  选择闭合片型。宽度超过 90 mm 时只画十字线并标宽高。"
-   "\n宽度不超过 90 mm 时另画原片圆、标直径。L 从左向右（默认），R 从右向左，N 不镜像。镜像净距 20 mm。"
+   "\n宽度不超过 90 mm 时另画原片圆、标直径。R 镜像到右侧（默认），L 镜像到左侧，N 不镜像。镜像净距 20 mm。"
    "\n原片直径按正视轮廓外框中心计算，未含加工余量。"
    "\n\nYT  先选闭合整片，再选 A 带倾角 / B 无倾角 / C 展平。B、C 原位补画投影。"
    "\nNX  单片正投影逆向片型：基弯、面弯、倾斜度，回车自动居中。"

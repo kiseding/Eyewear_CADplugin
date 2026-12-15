@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="Eyewear" Author="Eyewear" AppVersion="3.4.1" ProductCode="{76DB77D7-49F5-4B37-8D40-063C6E52B11D}" UpgradeCode="{1C8777B2-2846-4782-B1A6-7E0B9F2C3D33}">
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="Eyewear" Author="Eyewear" AppVersion="3.4.2" ProductCode="{B686DB56-B7C0-4D3B-B815-90027F4A4E2E}" UpgradeCode="{1C8777B2-2846-4782-B1A6-7E0B9F2C3D33}">
   <CompanyDetails Name="Eyewear"/>
   <Components>
     <RuntimeRequirements OS="Win32|Win64" Platform="AutoCAD*" SeriesMin="R18.2"/>

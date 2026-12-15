@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Diagnostics;
 [assembly: AssemblyTitle("Eyewear CAD 安装程序")]
 [assembly: AssemblyProduct("Eyewear CAD")]
-[assembly: AssemblyVersion("3.4.1.0")]
+[assembly: AssemblyVersion("3.4.2.0")]
 
 public static class Package {
     static byte[] Data(string name) {
@@ -94,13 +94,13 @@ class Setup:Form {
     }
     Setup() {
         AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
-        Text="Eyewear 3.4.1  ·  CAD 插件安装"; Font=new Font("Microsoft YaHei UI",10); BackColor=Color.White;
+        Text="Eyewear 3.4.2  ·  CAD 插件安装"; Font=new Font("Microsoft YaHei UI",10); BackColor=Color.White;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(new PictureBox { Location=new Point(30,19), Size=new Size(42,42), Image=Icon.ToBitmap(), SizeMode=PictureBoxSizeMode.Zoom });
         ClientSize=new Size(598,437); MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.FixedDialog;
         TextAt("Eyewear",82,14,170,50,24,true).ForeColor=teal;
-        TextAt("3.4.1   /   眼镜设计工具",270,32,290,30,11,false);
+        TextAt("3.4.2   /   眼镜设计工具",270,32,290,30,11,false);
         TextAt("镜片标注与镜像  ·  三视图  ·  智能填充  ·  文字转线  ·  样条转圆弧  ·  锤纹",30,72,550,32,10,false);
         TextAt("安装至当前用户  ·  请先关闭 CAD",30,115,540,28,11,true);
         var path=new TextBox {Text=Package.Common(root),ReadOnly=true,Location=new Point(31,147),Width=535}; Controls.Add(path);
