@@ -123,33 +123,52 @@
       (if dia (list '(100 . "AcDbDiametricDimension") (cons 15 b) '(40 . 6.0))
           (list '(100 . "AcDbAlignedDimension") (cons 13 a) (cons 14 b) (cons 50 ang) '(100 . "AcDbRotatedDimension"))))))
     (progn (princ "\n[Eyewear] 尺寸创建失败。") (exit))))
-(defun ew:paired (m) (<= (- (caadr m) (caar m)) 90.00000001))
-(defun ew:draw (en m / l r bot top c rad w h x y axis a b sel off half paired)
+(defun ew:blank-p (m) (<= (- (caadr m) (caar m)) 90.00000001))
+;; L/R name the source side. N keeps the blank and dimensions only; nil is a wide frame.
+(defun ew:jp-side (m / side)
+  (if (ew:blank-p m)
+    (progn
+      (initget "L R N")
+      (setq side (getkword "\n镜像方式 [从左向右(L)/从右向左(R)/不镜像(N)] <L>: "))
+      (if side side "L"))))
+(defun ew:jp-axis (m side)
+  (cond ((equal side "L") (+ (caadr m) 10.0))
+        ((equal side "R") (- (caar m) 10.0))))
+(defun ew:draw (en m side / l r bot top c rad w h x y axis a b sel off half right dia-ang)
   (setq l (car m) r (cadr m) bot (nth 2 m) top (nth 3 m) c (nth 4 m) rad (nth 5 m)
-        w (- (car r) (car l)) h (- (cadr top) (cadr bot)) x (car c) y (cadr c) axis (+ (car r) 10.0))
+        w (- (car r) (car l)) h (- (cadr top) (cadr bot)) x (car c) y (cadr c)
+        axis (ew:jp-axis m side) right (equal side "R"))
   (ew:ltype "EW_CENTER2" '(6.0 -1.2 1.2 -1.2))
   (ew:layer "EW_CENTER" 1 "EW_CENTER2") (ew:layer "EW_DIM" 7 "Continuous")
-  (setq paired (ew:paired m) half (* 0.5 (max w h))
+  (setq half (* 0.5 (max w h))
         a (ew:line (ew:p (- x half) y) (ew:p (+ x half) y) "EW_CENTER" 1 "EW_CENTER2")
         b (ew:line (ew:p x (- y half)) (ew:p x (+ y half)) "EW_CENTER" 1 "EW_CENTER2"))
-  (if paired
+  (if axis
     (progn
       (ew:ltype "EW_DASH" '(3.0 -1.5))
-      (ew:layer "EW_AXIS" 2 "EW_DASH") (ew:layer "EW_BLANK" 4 "Continuous")
+      (ew:layer "EW_AXIS" 2 "EW_DASH")
       (setq sel (ssadd en)) (ssadd a sel) (ssadd b sel)
       (command "_.MIRROR" sel "" (ew:p axis (- y 15.0)) (ew:p axis (+ y 15.0)) "_No")
-      (ew:line (ew:p axis (- y 15.0)) (ew:p axis (+ y 15.0)) "EW_AXIS" 2 "EW_DASH")
+      (ew:line (ew:p axis (- y 15.0)) (ew:p axis (+ y 15.0)) "EW_AXIS" 2 "EW_DASH")))
+  (if side
+    (progn
+      (ew:layer "EW_BLANK" 4 "Continuous")
       (entmake (list '(0 . "CIRCLE") '(8 . "EW_BLANK") '(62 . 4) '(6 . "Continuous") (cons 10 c) (cons 40 rad)))))
-  (setq off (+ (if paired rad half) 9.0))
+  (setq off (+ (if side rad half) 9.0))
   (ew:dim l r (ew:p x (+ y off)) 0.0)
-  (ew:dim bot top (ew:p (- x off) y) (* 0.5 pi))
-  (if paired
-    (ew:dim (polar c (* 0.25 pi) rad) (polar c (* 1.25 pi) rad) (polar c (* 1.25 pi) off) nil))
+  (ew:dim bot top (ew:p (if right (+ x off) (- x off)) y) (* 0.5 pi))
+  (if side
+    (progn
+      (setq dia-ang (* (if right 0.75 0.25) pi))
+      (ew:dim (polar c dia-ang rad) (polar c (+ dia-ang pi) rad) (polar c (+ dia-ang pi) off) nil)))
   (princ (strcat "\n[Eyewear] 宽 " (rtos w 2 3) "  高 " (rtos h 2 3)
-                 (if paired
-                   (strcat "  原片直径 " (rtos (* 2.0 rad) 2 4) " mm（未含加工余量）  已镜像，净距 20 mm。")
+                 (if side
+                   (strcat "  原片直径 " (rtos (* 2.0 rad) 2 4) " mm（未含加工余量）  "
+                           (cond (right "已从右向左镜像，净距 20 mm。")
+                                 (axis "已从左向右镜像，净距 20 mm。")
+                                 (T "未镜像。")))
                    " mm，宽度超过 90 mm，仅绘制十字线和宽高标注。"))))
-(defun ew:jp (/ *error* en m env started item lay)
+(defun ew:jp (/ *error* en m env started item lay side)
   (defun *error* (s)
     (foreach item env (setvar (car item) (cdr item)))
     (if started (vl-catch-all-apply '(lambda () (vla-EndUndoMark (vla-get-ActiveDocument (vlax-get-acad-object))))))
@@ -159,16 +178,18 @@
     ((not (setq en (car (entsel "\n选择一条闭合片型线（单位 mm）: ")))) nil)
     ((not (setq m (ew:measure en))) (princ "\n请选择 Z=0 平面上的闭合多段线、圆、完整椭圆或闭合样条。"))
     ((or (<= (- (caadr m) (caar m)) 1e-7) (<= (- (cadr (nth 3 m)) (cadr (nth 2 m))) 1e-7)) (princ "\n片型没有有效宽高。"))
-    ((vl-some '(lambda (name) (and (setq lay (tblsearch "LAYER" name))
+    ((progn
+       (setq side (ew:jp-side m))
+       (vl-some '(lambda (name) (and (setq lay (tblsearch "LAYER" name))
               (or (/= 0 (logand 5 (cdr (assoc 70 lay)))) (< (cdr (assoc 62 lay)) 0))))
               (append (list (cdr (assoc 8 (entget en))) "EW_DIM" "EW_CENTER")
-                      (if (ew:paired m) '("EW_AXIS" "EW_BLANK"))))
+                      (if side '("EW_BLANK")) (if (ew:jp-axis m side) '("EW_AXIS")))))
      (princ "\n请先打开并解锁片型线和 EW 标注图层。"))
     (T
       (setq env (mapcar '(lambda (s) (cons s (getvar s))) '("CMDECHO" "OSMODE")))
       (setvar "CMDECHO" 0) (setvar "OSMODE" 0)
       (command "_.UNDO" "_Begin") (setq started T)
-      (ew:draw en m)
+      (ew:draw en m side)
       (command "_.UNDO" "_End") (setq started nil)
       (foreach item env (setvar (car item) (cdr item)))))
   (princ))
