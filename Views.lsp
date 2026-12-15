@@ -1138,7 +1138,7 @@
 )
 
 (defun c:bb (/ sel i ent obj minpt maxpt minLs maxLs minX minY maxX maxY
-             pad oldly wcs xdir ydir zdir org wcsorg mlst mat rmat)
+             pad oldly wcs xdir ydir zdir org wcsorg mlst mat rmat midx midy half)
   (ct:guard
     '(lambda ()
        (ct:title "包络框 + 中心线")
@@ -1196,12 +1196,12 @@
        (command "_.EXPLODE" "L")
 
        ;; 十字中心线
-       (command "_.LINE" (list minX (/ (+ minY maxY) 2.0))
-                          (list maxX (/ (+ minY maxY) 2.0)) "")
+       (setq midx (* 0.5 (+ minX maxX)) midy (* 0.5 (+ minY maxY))
+             half (* 0.5 (max (- maxX minX) (- maxY minY))))
+       (command "_.LINE" (list (- midx half) midy) (list (+ midx half) midy) "")
        (if wcs (vla-transformby (vlax-ename->vla-object (entlast)) mat))
        (command "_.CHPROP" "L" "" "_LA" "中心线" "")
-       (command "_.LINE" (list (/ (+ minX maxX) 2.0) minY)
-                          (list (/ (+ minX maxX) 2.0) maxY) "")
+       (command "_.LINE" (list midx (- midy half)) (list midx (+ midy half)) "")
        (if wcs (vla-transformby (vlax-ename->vla-object (entlast)) mat))
        (command "_.CHPROP" "L" "" "_LA" "中心线" "")
 
@@ -1335,7 +1335,8 @@
 (defun c:bin ()
   (princ (strcat "\n\n  三视图制作程序  v" *ct:ver* "    （原版 2011-07-07）"))
   (princ "\n  ============================================")
-  (princ "\n   JP   镜片标注与镜像    HT   锤纹    S2A / S2AB   圆弧拟合") (princ "\n   三视图")
+  (princ "\n   JP   镜片标注与镜像    HT   锤纹    S2A / S2AB   圆弧拟合")
+  (princ "\n   TC   智能填充          ZX   文字转线") (princ "\n   三视图")
   (princ "\n     SS   整圈三视图（圈 + 镜片）")
   (princ "\n     SD   镜片三视图")
   (princ "\n     YT   运动一体片  柱面 / 球面 / 扫掠（如 6*3 弯）")

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Diagnostics;
 [assembly: AssemblyTitle("Eyewear CAD 安装程序")]
 [assembly: AssemblyProduct("Eyewear CAD")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 
 public static class Package {
     static byte[] Data(string name) {
@@ -37,6 +37,7 @@ public static class Package {
         string home=Common(root), bundle=Bundle(root);
         var files=new Dictionary<string,byte[]>();
         files.Add(Path.Combine(home,"Eyewear.lsp"),Data("tools"));
+        files.Add(Path.Combine(home,"Eyewear.Geometry.exe"),Data("geometry"));
         files.Add(Path.Combine(home,"使用说明.txt"),Data("guide"));
         string[] platforms={"AC","ZW","GC","CAD"};
         foreach(string platform in platforms) files.Add(Path.Combine(home,platform,"Eyewear.mnu"),Data("menu"));
@@ -93,14 +94,14 @@ class Setup:Form {
     }
     Setup() {
         AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
-        Text="Eyewear 3.1  ·  CAD 插件安装"; Font=new Font("Microsoft YaHei UI",10); BackColor=Color.White;
+        Text="Eyewear 3.2  ·  CAD 插件安装"; Font=new Font("Microsoft YaHei UI",10); BackColor=Color.White;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(new PictureBox { Location=new Point(30,19), Size=new Size(42,42), Image=Icon.ToBitmap(), SizeMode=PictureBoxSizeMode.Zoom });
         ClientSize=new Size(598,437); MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.FixedDialog;
         TextAt("Eyewear",82,14,170,50,24,true).ForeColor=teal;
-        TextAt("3.1   /   眼镜设计工具",270,32,290,30,11,false);
-        TextAt("镜片标注与镜像  JP      ·      三视图      ·      样条转圆弧      ·      锤纹阵列",30,72,550,32,10,false);
+        TextAt("3.2   /   眼镜设计工具",270,32,290,30,11,false);
+        TextAt("镜片标注与镜像  ·  三视图  ·  智能填充  ·  文字转线  ·  样条转圆弧  ·  锤纹",30,72,550,32,10,false);
         TextAt("安装至当前用户  ·  请先关闭 CAD",30,115,540,28,11,true);
         var path=new TextBox {Text=Package.Common(root),ReadOnly=true,Location=new Point(31,147),Width=535}; Controls.Add(path);
         auto.Text="同时为 AutoCAD 2012 及以上完整版安装自动加载组件";

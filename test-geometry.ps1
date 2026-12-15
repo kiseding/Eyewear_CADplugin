@@ -1,0 +1,73 @@
+param([string]$Worker = "$PSScriptRoot\dist\Eyewear.Geometry.exe")
+$ErrorActionPreference = 'Stop'
+function Invoke-Geometry([string]$Data) {
+    $path = [IO.Path]::GetTempFileName()
+    try {
+        [IO.File]::WriteAllText($path,$Data,[Text.Encoding]::GetEncoding(936))
+        $proc = Start-Process -FilePath $Worker -ArgumentList ('"'+$path+'"') -Wait -PassThru
+        if($proc.ExitCode -ne 0) { throw "Worker exit code $($proc.ExitCode)" }
+        [IO.File]::ReadAllLines("$path.out")
+    } finally {
+        [IO.File]::Delete($path)
+        [IO.File]::Delete("$path.out")
+    }
+}
+
+# Two reversed fragments, a 0.08 mm gap, a hole and an island inside the hole.
+$boundary = @'
+P
+0 0
+5 -1
+10 0
+P
+0 10
+10 10
+P
+10 10
+10 0.08
+P
+0 0
+0 10
+P
+2 2
+8 2
+8 8
+2 8
+2 2
+P
+4 4
+6 4
+6 6
+4 6
+4 4
+'@
+$fill = @(Invoke-Geometry "TC`n0.1`n$boundary")
+if ($fill[0] -ne 'OK 1' -or ($fill -match '^H$').Count -ne 2 -or ($fill -match '^P ').Count -ne 3) {throw 'Incorrect fill topology'}
+if ((Invoke-Geometry "TC`n0.05`n$boundary") -notlike 'GAP *') {throw 'Oversize gap accepted'}
+if ((Invoke-Geometry "TC`n0.1`n$boundary`nP`n0 0`n-1 -1") -notlike 'BRANCH *') {throw 'Branch accepted'}
+if ((Invoke-Geometry "TC`n0`nP`n0 0`n2 2`n2 0`n0 2`n0 0") -notlike 'CROSS *') {throw 'Crossing accepted'}
+Write-Output 'TC: one bridge, hole and island; oversized gap, branch and crossing rejected.'
+
+function Test-Outline([string]$Face,[string]$Text) {
+    $strokes = @(Invoke-Geometry "ZX`n0.01`n-10 5 60 12 0.45 0 0`n$Face`n$Text")
+    $lines = ($strokes -match '^L ').Count
+    $arcs = ($strokes -match '^A ').Count
+    if ($strokes[0] -ne 'OK 0' -or !$lines -or !$arcs -or ($lines+$arcs+1) -ne $strokes.Count) {throw "Unexpected ZX output: $($strokes[0])"}
+    $ends = @{}
+    foreach ($s in $strokes[1..($strokes.Count-1)]) {
+        $v = $s.Split(' ')
+        if ($v[0] -eq 'A') {
+            $r1 = [math]::Sqrt([math]::Pow(([double]$v[3]-[double]$v[1]),2)+[math]::Pow(([double]$v[4]-[double]$v[2]),2))
+            $r2 = [math]::Sqrt([math]::Pow(([double]$v[5]-[double]$v[1]),2)+[math]::Pow(([double]$v[6]-[double]$v[2]),2))
+            if ($r1 -le 0 -or [math]::Abs($r1-$r2) -gt 1e-7) {throw 'Invalid arc radius'}
+        }
+        $ends[($v[-4]+' '+$v[-3])]++
+        $ends[($v[-2]+' '+$v[-1])]++
+    }
+    foreach ($degree in $ends.Values) {if ($degree % 2) {throw 'Unclosed glyph contour'}}
+    Write-Output "ZX ($Face): $lines lines, $arcs arcs; closed glyph contours."
+}
+Test-Outline 'Arial' 'AB08'
+if (Test-Path "$env:WINDIR\Fonts\msyh.ttc") {
+    Test-Outline 'Microsoft YaHei' ([string][char]0x773c+[char]0x955c+'08')
+}
