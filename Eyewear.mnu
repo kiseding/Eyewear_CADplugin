@@ -20,7 +20,6 @@
 [--]
 [样条转圆弧  S2A]^C^CS2A;
 [批量转圆弧  S2AB]^C^CS2AB;
-[圆弧拟合说明  S2AH]^C^CS2AH;
 [锤纹阵列  HT]^C^CHT;
 [--]
 [三视图参数与命令  BIN]^C^CBIN;

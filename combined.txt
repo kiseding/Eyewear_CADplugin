@@ -1,5 +1,4 @@
 (princ (list "TEST" (ew:host) (ew:menu-file) (getvar "ACADVER")))
-(c:s2ah)
 (c:bin)
 (command "_.circle" '(50 40 0) 26)
 (setq target (entlast))
