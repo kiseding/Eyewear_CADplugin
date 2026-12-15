@@ -1,0 +1,9 @@
+/dist/
+*.log
+*.err
+*.scr
+*.dwg
+*.bak
+*.exe
+*.mnr
+*.cuix.bak

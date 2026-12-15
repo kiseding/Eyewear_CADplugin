@@ -1,0 +1,27 @@
+***MENUGROUP=EYEWEAR
+***POP1
+**EWMAIN
+[Eyewear]
+[镜片标注、原片圆与镜像  JP]^C^CJP;
+[--]
+[运动一体片三视图  YT]^C^CYT;
+[镜片三视图  SD]^C^CSD;
+[整圈三视图  SS]^C^CSS;
+[整圈焊前框三视图  SR]^C^CSR;
+[板材三视图  SF]^C^CSF;
+[半框三视图  HR]^C^CHR;
+[--]
+[包络框与中心线  BB]^C^CBB;
+[快速闭合  EE]^C^CEE;
+[实体转二维投影  3C]^C^C3C;
+[腿套弯曲  TT]^C^CTT;
+[三切圆  3T]^C^C3T;
+[单步旋转  RS]^C^CRS;
+[--]
+[样条转圆弧  S2A]^C^CS2A;
+[批量转圆弧  S2AB]^C^CS2AB;
+[圆弧拟合说明  S2AH]^C^CS2AH;
+[锤纹阵列  HT]^C^CHT;
+[--]
+[三视图参数与命令  BIN]^C^CBIN;
+[Eyewear 使用说明]^C^CEWHELP;

@@ -1,0 +1,46 @@
+param([ValidateSet('x86','x64','both')][string]$Platform='both')
+$ErrorActionPreference='Stop'
+$root=$PSScriptRoot
+if (!$root) { $root=$PWD.Path }
+$dist=Join-Path $root 'dist'
+[void][IO.Directory]::CreateDirectory($dist)
+$utf8=[Text.UTF8Encoding]::new($false,$true)
+$gb=[Text.Encoding]::GetEncoding(936,[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
+$parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.lsp','Menu.lsp') {
+    $s=[IO.File]::ReadAllText((Join-Path $root $file),$utf8)
+    $depth=0
+    foreach($line in $s -split '\r?\n') {
+        $code=$line -replace '"(?:\\.|[^"\\])*"','' -replace ';.*',''
+        if($code -match '^\(defun c:' -and $depth -ne 0) {throw "Nested command in $file : $line"}
+        $depth+=([regex]::Matches($code,'\(')).Count-([regex]::Matches($code,'\)')).Count
+        if($depth -lt 0) {throw "Unmatched bracket in $file : $line"}
+    }
+    if($depth -ne 0){throw "Unclosed form in $file"}
+    $s.TrimEnd()
+}
+$all=$parts -join "`r`n`r`n"
+$m=[IO.File]::ReadAllText((Join-Path $root 'Eyewear.mnu'),$utf8)
+$commands=[regex]::Matches($m,'\^C\^C(\w+);') | ForEach-Object {$_.Groups[1].Value}
+foreach($cmd in $commands){if($all -notmatch "\(defun c:$cmd\s"){throw "Missing command $cmd"}}
+if($all -match '\(defun c:cp\s' -or $commands.Count -ne 19){throw 'Menu check failed'}
+[IO.File]::WriteAllText("$dist\Eyewear.lsp",($all -replace '\r?\n',"`r`n"),$gb)
+[IO.File]::WriteAllText("$dist\Eyewear.mnu",($m -replace '\r?\n',"`r`n"),$gb)
+& "$root\icon.ps1" -OutputPath "$dist\Eyewear.ico"
+$csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+if (!(Test-Path $csc)) {throw 'Install .NET Framework 4.x with the C# compiler.'}
+$targets=if ($Platform -eq 'both') { 'x86','x64' } else { $Platform }
+foreach ($arch in $targets) {
+    $exe=Join-Path $dist "Eyewear-Setup-$arch.exe"
+    & $csc /nologo /target:winexe "/platform:$arch" /codepage:65001 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+        "/win32icon:$dist\Eyewear.ico" "/resource:$dist\Eyewear.lsp,tools" "/resource:$dist\Eyewear.mnu,menu" `
+        "/resource:$root\Native.cuix,native" "/resource:$root\PackageContents.xml,package" "/resource:$root\Readme.txt,guide" `
+        "/out:$exe" "$root\Setup.cs"
+    if($LASTEXITCODE -ne 0){throw "Compilation failed: $arch"}
+    $bytes=[IO.File]::ReadAllBytes($exe)
+    $machine=[BitConverter]::ToUInt16($bytes,([BitConverter]::ToInt32($bytes,60)+4))
+    if($machine -ne (@{x86=0x14c;x64=0x8664}[$arch])){throw "Incorrect PE machine: $arch"}
+    $icon=[Drawing.Icon]::ExtractAssociatedIcon($exe)
+    if(!$icon){throw "Missing icon: $arch"}
+    $icon.Dispose()
+    Write-Output "$exe ($($bytes.Length) bytes)"
+}

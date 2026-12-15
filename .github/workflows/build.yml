@@ -1,0 +1,27 @@
+name: Windows installers
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and validate installer
+        shell: powershell
+        run: ./build.ps1 -Platform ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eyewear-Setup-${{ matrix.arch }}
+          path: dist/Eyewear-Setup-${{ matrix.arch }}.exe
+          if-no-files-found: error
