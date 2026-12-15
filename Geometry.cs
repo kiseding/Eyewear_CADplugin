@@ -122,7 +122,7 @@ static class Geometry {
         foreach(P p in ring) { sum+=prev.Cross(p-o); prev=p-o; }
         return sum/2;
     }
-    static void Fill(TextReader input,TextWriter output,double gap) {
+    static List<List<P>> ReadLoops(TextReader input,double gap,out int bridges) {
         var parts=new List<List<P>>();
         string line;
         while((line=input.ReadLine())!=null) {
@@ -130,10 +130,14 @@ static class Geometry {
             double[] v=Numbers(line);
             parts.Last().Add(new P(v[0],v[1]));
         }
-        int bridges;
         var loops=Join(parts,gap,out bridges);
         if(loops.Count==0) throw new InvalidDataException("EMPTY");
         Validate(loops);
+        return loops;
+    }
+    static void Fill(TextReader input,TextWriter output,double gap) {
+        int bridges;
+        var loops=ReadLoops(input,gap,out bridges);
         var sorted=loops.OrderByDescending(r=>Math.Abs(Area(r))).ToList();
         int[] depth=new int[sorted.Count],parent=new int[sorted.Count];
         for(int i=0;i<sorted.Count;i++) {
@@ -154,6 +158,87 @@ static class Geometry {
                 foreach(P p in r) output.WriteLine(p);
             }
         }
+    }
+
+    // Orthographic front view, +Z towards observer. Forward rotation Ry(face) Rx(tilt).
+    // Lift rays to the visible hemisphere and apply the transpose of the rotation.
+    sealed class Lens {
+        readonly double r,cf,sf,ct,st;
+        public readonly P Pole;
+        public Lens(double radius,double face,double tilt) {
+            r=radius;
+            cf=Math.Cos(face*Math.PI/180); sf=Math.Sin(face*Math.PI/180);
+            ct=Math.Cos(tilt*Math.PI/180); st=Math.Sin(tilt*Math.PI/180);
+            Pole=new P(r*sf*ct,-r*st);
+        }
+        public P Lift(P p,P center) {
+            P d=p-center;
+            double z2=r*r-d.Dot(d);
+            if(z2<=1e-10*r*r) Fail("RADIUS",p);
+            double z=Math.Sqrt(z2),back=sf*d.X+cf*z;
+            if(ct*back-st*d.Y<=1e-6*r) Fail("BACK",p);
+            return new P(cf*d.X-sf*z,ct*d.Y+st*back);
+        }
+        // A straight projected edge generally lifts to a curve. Sample it as well.
+        void EdgePoints(List<P> result,P a,P b,P u,P v,P center,int depth) {
+            P m=(a+b)*0.5,w=Lift(m,center);
+            if((w-(u+v)*0.5).Norm>0.001) {
+                if(depth>=18) Fail("RADIUS",m);
+                EdgePoints(result,a,m,u,w,center,depth+1);
+                EdgePoints(result,m,b,w,v,center,depth+1);
+            } else result.Add(u);
+        }
+        public List<P> Recover(List<P> ring,P center) {
+            var result=new List<P>();
+            P first=Lift(ring[0],center),u=first;
+            for(int i=0;i<ring.Count;i++) {
+                int j=(i+1)%ring.Count;
+                P v=j==0?first:Lift(ring[j],center);
+                EdgePoints(result,ring[i],ring[j],u,v,center,0);
+                u=v;
+            }
+            return result;
+        }
+        // The pole lies at the original boxing center, not the projected box center.
+        // Solve the two extrema-midpoint residuals for the projected sphere center.
+        public P Center(List<P> ring) {
+            P c=BoxCenter(ring)-Pole;
+            const double step=0.00001;
+            for(int i=0;i<25;i++) {
+                P err=BoxCenter(Recover(ring,c));
+                if(err.Norm<1e-7) return c;
+                P dx=BoxCenter(Recover(ring,c+new P(step,0)))-err;
+                P dy=BoxCenter(Recover(ring,c+new P(0,step)))-err;
+                double det=dx.Cross(dy);
+                if(Math.Abs(det)<1e-15) break;
+                c=c-new P(err.Cross(dy),dx.Cross(err))*(step/det);
+            }
+            throw new InvalidDataException("CENTER");
+        }
+    }
+    static P BoxCenter(List<P> pts) {
+        return new P((pts.Min(p=>p.X)+pts.Max(p=>p.X))*0.5,(pts.Min(p=>p.Y)+pts.Max(p=>p.Y))*0.5);
+    }
+    static void ReverseLens(TextReader input,TextWriter output,double radius) {
+        double[] args=Numbers(input.ReadLine());
+        if((args.Length!=2 && args.Length!=4) || radius<=0 || Math.Abs(args[0])>30 || Math.Abs(args[1])>30)
+            throw new InvalidDataException("INPUT");
+        int bridges;
+        var loops=ReadLoops(input,0,out bridges);
+        if(loops.Count!=1) throw new InvalidDataException("MULTI");
+        var ring=loops[0];
+        var lens=new Lens(radius,args[0],args[1]);
+        P center=args.Length==4?new P(args[2],args[3])-lens.Pole:lens.Center(ring);
+        var restored=lens.Recover(ring,center);
+        Validate(new List<List<P>> {restored});
+        if(Math.Abs(Area(restored))<1e-8) Fail("SHORT",ring[0]);
+        P mid=BoxCenter(restored);
+        double width=restored.Max(p=>p.X)-restored.Min(p=>p.X);
+        double height=restored.Max(p=>p.Y)-restored.Min(p=>p.Y);
+        P destination=new P(ring.Max(p=>p.X)+20+width/2,BoxCenter(ring).Y);
+        output.WriteLine("OK 0");
+        output.WriteLine("{0} {1} {2}",restored.Count,new P(width,height),destination);
+        foreach(P p in restored) output.WriteLine(p-mid);
     }
 
     static void Line(TextWriter w,P a,P b) {
@@ -233,6 +318,7 @@ static class Geometry {
                 string mode=input.ReadLine();
                 double tol=double.Parse(input.ReadLine());
                 if(mode=="TC") Fill(input,output,tol);
+                else if(mode=="NX") ReverseLens(input,output,tol);
                 else if(mode=="ZX" && tol>0) Outline(input,output,tol);
                 else throw new InvalidDataException("INPUT");
                 result=output.ToString();

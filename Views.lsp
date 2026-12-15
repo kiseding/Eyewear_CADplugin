@@ -1338,6 +1338,7 @@
   (princ "\n   JP   镜片标注与镜像    HT   锤纹    S2A / S2AB   圆弧拟合")
   (princ "\n   TC   智能填充          ZX   文字转线") (princ "\n   三视图")
   (princ "\n     SS   整圈三视图（圈 + 镜片）")
+  (princ "\n     NX   佩戴状态正投影逆向球面片型")
   (princ "\n     SD   镜片三视图")
   (princ "\n     YT   运动一体片  柱面 / 球面 / 扫掠（如 6*3 弯）")
   (princ "\n     SR   整圈焊前框结构三视图")

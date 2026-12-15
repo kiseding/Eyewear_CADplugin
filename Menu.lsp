@@ -43,11 +43,12 @@
     (princ (strcat "\n未找到菜单：" path)))
   (princ))
 (defun c:EWHELP ()
-  (alert (strcat "Eyewear  3.2.1   |   " (ew:host) "  " (getvar "ACADVER")
+  (alert (strcat "Eyewear  3.3   |   " (ew:host) "  " (getvar "ACADVER")
    "\n\nJP  选择闭合片型。宽度超过 90 mm 时只画十字线并标宽高。"
    "\n宽度不超过 90 mm 时另画原片圆、标直径并向右镜像，净距 20 mm。"
    "\n原片直径按正视轮廓外框中心计算，未含加工余量。"
    "\n\nYT  运动一体片   Z 柱面 / Q 球面 / S 扫掠，例如 6*3。"
+   "\nNX  单片正投影逆向片型：基弯、面弯、倾斜度，回车自动居中。"
    "\nTC 智能填充，按最大间隙补线。ZX 文字转直线与圆弧。"
    "\nS2A  样条转圆弧     S2AB  批量转换     HT  锤纹阵列"
    "\n\nEWMENU  恢复菜单。三视图需实体建模和 SOLPROF。")) (princ))

@@ -22,7 +22,7 @@ $all=$parts -join "`r`n`r`n"
 $m=[IO.File]::ReadAllText((Join-Path $root 'Eyewear.mnu'),$utf8)
 $commands=[regex]::Matches($m,'\^C\^C(\w+);') | ForEach-Object {$_.Groups[1].Value}
 foreach($cmd in $commands){if($all -notmatch "\(defun c:$cmd\s"){throw "Missing command $cmd"}}
-if($all -match '\(defun c:cp\s' -or $commands.Count -ne 20){throw 'Menu check failed'}
+if($all -match '\(defun c:cp\s' -or $commands.Count -ne 21){throw 'Menu check failed'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead("$root\Native.cuix")
 try {

@@ -20,7 +20,7 @@ jobs:
       - name: Compile and validate installer
         shell: powershell
         run: ./build.ps1 -Platform ${{ matrix.arch }}
-      - name: Test gap repair, islands and glyph outlines
+      - name: Test inverse projection, gap repair, islands and glyph outlines
         shell: powershell
         run: ./test-geometry.ps1
       - uses: actions/upload-artifact@v4

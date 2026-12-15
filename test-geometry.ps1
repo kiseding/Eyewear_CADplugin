@@ -13,6 +13,62 @@ function Invoke-Geometry([string]$Data) {
     }
 }
 
+# Forward-project a known asymmetric 52 x 36 mm outline, independently of the worker.
+function Test-Reverse([double]$bend,[double]$face,[double]$tilt,[double]$shift) {
+    $r=523.0/$bend
+    $f=$face*[math]::PI/180
+    $t=$tilt*[math]::PI/180
+    $cf=[math]::Cos($f)
+    $sf=[math]::Sin($f)
+    $ct=[math]::Cos($t)
+    $st=[math]::Sin($t)
+    $format=[Globalization.CultureInfo]::InvariantCulture
+    $params="$face $tilt"
+    if($shift -ne 0){$params+=' 140 -70'}
+    $request=[Text.StringBuilder]::new()
+    [void]$request.AppendLine('NX').AppendLine($r.ToString('R',$format)).AppendLine($params).AppendLine('P')
+    $original=@()
+    $right=[double]::NegativeInfinity
+    for($i=0;$i -lt 720;$i++) {
+        $a=$i*[math]::PI/360
+        $x=26*[math]::Cos($a)
+        $y=18*[math]::Sin($a)
+        if($y -lt 0){$y*=1-0.28*[math]::Pow($x/26,2)}
+        $original+=,@($x,$y)
+        $x+=$shift
+        $z=[math]::Sqrt($r*$r-$x*$x-$y*$y)-$r
+        $px=140+$x*$cf+($y*$st+$z*$ct)*$sf
+        $py=-70+$y*$ct-$z*$st
+        $right=[math]::Max($right,$px)
+        $pair=$px.ToString('R',$format)+' '+$py.ToString('R',$format)
+        if($i -eq 0){$first=$pair}
+        [void]$request.AppendLine($pair)
+    }
+    [void]$request.AppendLine($first)
+    $result=@(Invoke-Geometry ($request.ToString()))
+    if($result[0] -ne 'OK 0'){throw "NX failed: $($result[0])"}
+    $meta=$result[1].Split(' ')
+    if([int]$meta[0] -ne $original.Count -or $result.Count -ne 722 -or
+        [math]::Abs([double]$meta[1]-52) -gt 1e-5 -or [math]::Abs([double]$meta[2]-36) -gt 1e-5 -or
+        [math]::Abs([double]$meta[3]-26-$right-20) -gt 1e-5){throw "NX dimensions or placement: $($result[1])"}
+    $maxError=0.0
+    for($i=0;$i -lt $original.Count;$i++) {
+        $xy=$result[$i+2].Split(' ')
+        $dx=[double]$xy[0]-$original[$i][0]
+        $dy=[double]$xy[1]-$original[$i][1]
+        $maxError=[math]::Max($maxError,[math]::Sqrt($dx*$dx+$dy*$dy))
+    }
+    if($maxError -gt 1e-5){throw "NX outline mismatch: $maxError mm"}
+    Write-Output "NX: $bend D, face $face, tilt $tilt, decenter $shift mm; 52 x 36, max vertex error $maxError mm"
+}
+Test-Reverse 6 0 0 0
+Test-Reverse 6 12 8 0
+Test-Reverse 6 -12 8 0
+Test-Reverse 8 15 -10 4
+if((Invoke-Geometry "NX`n30`n0 0`nP`n0 0`n80 0`n80 20`n0 20`n0 0") -notlike 'RADIUS *'){throw 'NX accepted impossible width'}
+if((Invoke-Geometry "NX`n90`n0 0`nP`n0 0`n5 0`n5 5") -notlike 'GAP *'){throw 'NX accepted open outline'}
+if((Invoke-Geometry "NX`n90`n0 0`nP`n0 0`n5 0`n5 5`n0 0`nP`n10 0`n15 0`n15 5`n10 0") -ne 'MULTI'){throw 'NX accepted two lenses'}
+
 # Two reversed fragments, a 0.08 mm gap, a hole and an island inside the hole.
 $boundary = @'
 P
