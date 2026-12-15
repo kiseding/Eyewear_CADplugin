@@ -6,7 +6,7 @@ $dist=Join-Path $root 'dist'
 [void][IO.Directory]::CreateDirectory($dist)
 $utf8=[Text.UTF8Encoding]::new($false,$true)
 $gb=[Text.Encoding]::GetEncoding(936,[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
-$parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.lsp','Geometry.lsp','Menu.lsp') {
+function Read-Lisp($file) {
     $s=[IO.File]::ReadAllText((Join-Path $root $file),$utf8)
     $depth=0
     foreach($line in $s -split '\r?\n') {
@@ -18,6 +18,14 @@ $parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.ls
     if($depth -ne 0){throw "Unclosed form in $file"}
     $s.TrimEnd()
 }
+$parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.lsp','Geometry.lsp','Menu.lsp') {
+    Read-Lisp $file
+}
+$shared=[regex]::Matches((Read-Lisp 'JP.lsp'),'(?ms)^;; BEGIN portable\r?\n(.*?)^;; END portable')
+if($shared.Count -ne 2){throw 'Missing portable JP sections'}
+$cc=";;; Eyewear-CADCraft managed 1C8777B2`n" + (($shared | ForEach-Object {$_.Groups[1].Value}) -join "`n") + (Read-Lisp 'CadCraft.lsp')
+if($cc -match '\((?:vla-|vlax-|vl-registry-|getenv )'){throw 'Unsupported CADCraft API'}
+[IO.File]::WriteAllText("$dist\Eyewear-CADCraft.lsp",$cc,$utf8)
 $all=$parts -join "`r`n`r`n"
 $m=[IO.File]::ReadAllText((Join-Path $root 'Eyewear.mnu'),$utf8)
 $entries=[regex]::Matches($m,'\]((?:\^C\^C)?(\w+);)')
@@ -52,7 +60,7 @@ foreach ($arch in $targets) {
     & $csc /nologo /target:winexe "/platform:$arch" /codepage:65001 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll `
         "/win32icon:$dist\Eyewear.ico" "/resource:$dist\Eyewear.lsp,tools" "/resource:$dist\Eyewear.mnu,menu" `
         "/resource:$root\Native.cuix,native" "/resource:$root\PackageContents.xml,package" "/resource:$root\Readme.txt,guide" `
-        "/resource:$dist\Eyewear.Geometry.exe,geometry" "/out:$exe" "$root\Setup.cs"
+        "/resource:$dist\Eyewear-CADCraft.lsp,cadcraft" "/resource:$dist\Eyewear.Geometry.exe,geometry" "/out:$exe" "$root\Setup.cs"
     if($LASTEXITCODE -ne 0){throw "Compilation failed: $arch"}
     $bytes=[IO.File]::ReadAllBytes($exe)
     $machine=[BitConverter]::ToUInt16($bytes,([BitConverter]::ToInt32($bytes,60)+4))

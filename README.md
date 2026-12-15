@@ -4,7 +4,7 @@
 
 在 Windows CAD 顶部的 **Eyewear** 菜单中选择镜片标注、三视图、样条转圆弧和锤纹阵列等工具。日常使用无需背命令。默认以毫米为单位。
 
-**快速导航：** [下载与安装](#下载与安装) · [命令索引](#commands) · [三视图选线与参数](#views) · [找不到菜单](#restore) · [构建与 CI](#构建与-ci) · [卸载](#卸载)
+**快速导航：** [下载与安装](#下载与安装) · [CADCraft 试用版](#cadcraft) · [命令索引](#commands) · [三视图选线与参数](#views) · [找不到菜单](#restore) · [构建与 CI](#构建与-ci) · [卸载](#卸载)
 
 ## 0.1 版操作速查
 
@@ -37,6 +37,21 @@
 | 浩辰 CAD 专业版 | 2016 起 | `GC\Eyewear.mnu` |
 
 已在简体中文 AutoCAD 2018 上验证部分出图样例和菜单加载。其他版本为兼容目标，尚未逐版实测。三维投影需要实体布尔运算、布局和 `SOLPROF`。部分曲线功能依赖 Visual LISP / ActiveX。旧版及国产 CAD 跳过 AutoCAD 专用的 `-OVERKILL` 处理。
+
+<a name="cadcraft"></a>
+
+## CADCraft 试用版（JP、BB）
+
+针对 [CADCraft 0.21.0](https://github.com/storytold/cadcraft/releases/tag/v0.21.0) 的独立外挂。此版本[尚不支持自定义顶部菜单（E5）](https://github.com/storytold/cadcraft/blob/v0.21.0/docs/gaps.md)，使用 `EW` 调出选项菜单。仅适配 `JP` 和 `BB`，参数在当前图纸会话内记忆。
+
+1. 关闭 CADCraft，运行新版 Eyewear 安装器，点击底部 **安装 / 修复 CADCraft 外挂**。安装器将 UTF-8 脚本放入 `%APPDATA%\CADCraft\support` 并在 `acaddoc.lsp` 登记[每张图自动加载](https://github.com/storytold/cadcraft/blob/v0.21.0/docs/autolisp.md#at-startup)。要移除请用同一安装器底部的 **卸载 CADCraft 外挂**。
+2. 打开公制图纸，输入 `EW` 回车，开启动态输入与动态提示时按 `↓` 调出选项菜单；也可直接键入 `JP` 或 `BB`。使用模型空间、世界坐标系和 `Z=0` 的闭合轻多段线、圆或完整椭圆。当前不支持样条。
+3. **`JP`** → 点选一个轮廓 → 宽度 ≤ 90 mm 时选择 `R` 镜像到右侧、`L` 镜像到左侧、`N` 只标原片。镜像净距 20 mm，黄色对称轴由短线段组成，全长 30 mm。宽度 > 90 mm 时只画等长十字线并标宽高。
+4. **`BB`** → 输入外扩量 → 逐条点选轮廓 → 回车完成。也可以先框选再执行 `BB`。外框和等长中心线使用实线，分别放在 `EW_BOX` 和 `EW_CENTER` 图层。
+
+如 `EW` 未识别，用 `APPLOAD` 加载支持目录中的 **`Eyewear-CADCraft.lsp`**。也可从 [Actions 构建](https://github.com/kiseding/Eyewear_CADplugin/actions/workflows/build.yml) 下载 `Eyewear-CADCraft`，或运行 `build.ps1` 后取 `dist\Eyewear-CADCraft.lsp`。仓库根目录的 `CadCraft.lsp` 只是源码片段。
+
+开发验证：构建后运行 `.\test-cadcraft.ps1 -Cli 'C:\路径\cadcraft-cli.exe'`，在临时配置下创建公制测试图并检查生成的实体。测试使用命令行引擎，不覆盖桌面界面。
 
 <a name="commands"></a>
 

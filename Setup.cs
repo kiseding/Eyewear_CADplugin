@@ -27,6 +27,39 @@ public static class Package {
     }
     public static string Common(string root) {return Path.Combine(root,"Eyewear");}
     public static string Bundle(string root) {return Path.Combine(root,@"Autodesk\ApplicationPlugins\Eyewear.bundle");}
+    const string CraftFile="Eyewear-CADCraft.lsp";
+    static readonly Encoding Utf8=new UTF8Encoding(false,true);
+    public static string CraftDir(string root) {return Path.Combine(root,@"CADCraft\support");}
+    static void ReplaceFile(string path,byte[] data) {
+        if(data==null) {File.Delete(path);return;}
+        string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try {
+            File.WriteAllBytes(tmp,data);
+            if(File.Exists(path)) File.Replace(tmp,path,null); else File.Move(tmp,path);
+        } finally {if(File.Exists(tmp)) File.Delete(tmp);}
+    }
+    public static void CadCraft(string root,bool remove) {
+        string dir=CraftDir(root), script=Path.Combine(dir,CraftFile), startup=Path.Combine(dir,"acaddoc.lsp");
+        byte[] before=File.Exists(script)?File.ReadAllBytes(script):null, next=Data("cadcraft");
+        string text=File.Exists(startup)?Utf8.GetString(File.ReadAllBytes(startup)):"";
+        if(text.IndexOf('\0')>=0) throw new IOException("请先将启动文件转为 UTF-8："+startup);
+        string load="(load \""+Path.GetFullPath(script).Replace('\\','/')+"\") ; Eyewear-CADCraft 1C8777B2";
+        var hook=new System.Text.RegularExpressions.Regex(@"(?:\r?\n|\A)"+System.Text.RegularExpressions.Regex.Escape(load)+@"(?:\r?\n\z|(?=\r?\n|\z))");
+        bool installed=hook.IsMatch(text);
+        if(!installed && remove) return;
+        if(!installed && text.IndexOf(CraftFile,StringComparison.OrdinalIgnoreCase)>=0)
+            throw new IOException("启动文件已有手动加载项，请先核对："+startup);
+        if(before!=null && !System.Linq.Enumerable.SequenceEqual(before,next)) {
+            if(!installed || !Utf8.GetString(before).StartsWith(";;; Eyewear-CADCraft managed 1C8777B2",StringComparison.Ordinal))
+                throw new IOException("发现同名文件，请先备份并移走："+script);
+        }
+        string updated=remove?hook.Replace(text,"",1):(installed?text:text+"\r\n"+load+"\r\n");
+        if(!remove) Directory.CreateDirectory(dir);
+        ReplaceFile(script,remove?null:next);
+        try {
+            if(updated!=text) ReplaceFile(startup,updated.Length==0?null:Utf8.GetBytes(updated));
+        } catch {ReplaceFile(script,before);throw;}
+    }
     public static bool Owned(string dir) {
         string file=Path.Combine(dir,"Eyewear.install");
         return File.Exists(file) && File.ReadAllText(file)=="Eyewear 3.0 / 1C8777B2-2846-4782-B1A6-7E0B9F2C3D33";
@@ -98,7 +131,7 @@ class Setup:Form {
         Text="Eyewear 0.1  ·  CAD 插件安装"; Font=new Font("Microsoft YaHei UI",10); BackColor=Color.White;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(new PictureBox { Location=new Point(30,19), Size=new Size(42,42), Image=Icon.ToBitmap(), SizeMode=PictureBoxSizeMode.Zoom });
-        ClientSize=new Size(598,437); MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
+        ClientSize=new Size(598,559); MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.FixedDialog;
         TextAt("Eyewear",82,14,170,50,24,true).ForeColor=teal;
         TextAt("0.1   /   眼镜设计工具",270,32,290,30,11,false);
@@ -114,9 +147,19 @@ class Setup:Form {
         open=ActionAt("打开插件目录",133,154,delegate { Process.Start("explorer.exe","\""+Package.Common(root)+"\""); });
         var install=ActionAt("安装 / 修复",398,169,delegate { Run(false); });
         install.BackColor=teal;install.ForeColor=Color.White;install.FlatAppearance.BorderSize=0;
-        UpdateState(); status.Text=uninstall.Enabled?"已安装。可重新安装以修复组件。":"尚未安装。请点击右下方的「安装 / 修复」，完成后重启 CAD。";
+        TextAt("CADCraft 0.21.0  ·  单独安装  ·  自动加载 EW 菜单（JP / BB）",30,433,540,32,10,true);
+        ActionAt("卸载 CADCraft 外挂",30,196,delegate { RunCraft(true); }).Top=482;
+        ActionAt("安装 / 修复 CADCraft 外挂",300,267,delegate { RunCraft(false); }).Top=482;
+        UpdateState(); status.Text=(uninstall.Enabled?"常规 CAD 插件已安装。":"常规 CAD 插件尚未安装。")+"\nCADCraft："+(File.Exists(Path.Combine(Package.CraftDir(root),"Eyewear-CADCraft.lsp"))?"已检测到外挂。":"请使用下方单独安装按钮。");
     }
     void UpdateState(){open.Enabled=Package.Owned(Package.Common(root)); uninstall.Enabled=open.Enabled || Package.Owned(Package.Bundle(root));}
+    void RunCraft(bool remove) {
+        if(remove && MessageBox.Show("确定仅卸载 CADCraft 的 Eyewear 外挂？","Eyewear",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
+        try {
+            Package.CadCraft(root,remove);
+            status.Text=remove?"CADCraft 外挂已卸载，重启 CADCraft 后生效。":"CADCraft 外挂已安装。新建图纸，输入 EW 回车后按 ↓，或直接输入 JP、BB。";
+        } catch(Exception e) {MessageBox.Show(e.Message,"CADCraft 外挂操作未完成",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+    }
     void Run(bool remove) {
         if(remove && MessageBox.Show("请先从 CAD 启动组移除手动添加的 Eyewear.lsp，使用 MENUUNLOAD 卸载 EYEWEAR 菜单并关闭 CAD。\n\n确定卸载当前用户的插件文件？","Eyewear",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
         try {

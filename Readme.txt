@@ -1,5 +1,9 @@
 Eyewear 0.1  |  Windows 眼镜 CAD 工具
 
+CADCraft 0.21.0：请使用安装器底部的「安装 / 修复 CADCraft 外挂」或「卸载 CADCraft 外挂」。每张图通过 acaddoc.lsp 加载。输入 EW 回车，开启动态输入和动态提示时按 ↓ 调出选项菜单；本版不支持自定义顶部菜单。也能直接输入 JP 镜片标注或 BB 包络框。仅支持世界 XY 平面 Z=0 的闭合轻多段线、圆和完整椭圆，选项在当前图纸会话内记忆。未识别命令时用 APPLOAD 加载 %APPDATA%\CADCraft\support\Eyewear-CADCraft.lsp。
+
+以下为 AutoCAD、中望 CAD、浩辰 CAD 版说明：
+
 安装后重启 CAD。AutoCAD 2012 及以上完整版可选自动加载。未出现菜单时按下方步骤手动加载。
 中望 CAD、浩辰 CAD、早期 AutoCAD：在每个 CAD 版本中执行 APPLOAD，加载 %APPDATA%\Eyewear\Eyewear.lsp 并添加到启动组（或勾选启动时加载）。
 启动后可在菜单栏点 Eyewear。若隐藏，执行 EWMENU；若菜单仍未出现，使用 MENULOAD 加载 %APPDATA%\Eyewear\ 对应子目录中的 Eyewear.mnu：AC 为 AutoCAD，ZW 为中望，GC 为浩辰，CAD 为通用。AutoCAD 2018 及以上另有 AC\Native.cuix。菜单组为 EYEWEAR。仅需一种加载方式。

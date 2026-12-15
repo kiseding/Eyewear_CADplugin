@@ -28,3 +28,9 @@ jobs:
           name: Eyewear-Setup-${{ matrix.arch }}
           path: dist/Eyewear-Setup-${{ matrix.arch }}.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'x64'
+        with:
+          name: Eyewear-CADCraft
+          path: dist/Eyewear-CADCraft.lsp
+          if-no-files-found: error

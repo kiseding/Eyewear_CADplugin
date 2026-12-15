@@ -1,5 +1,6 @@
 ;;; Eyewear | 1 drawing unit = 1 mm, world XY
 (vl-load-com)
+;; BEGIN portable
 (defun ew:p (x y) (list x y 0.0))
 (defun ew:pt (p) (ew:p (car p) (cadr p)))
 (defun ew:norm (a) (rem (+ a (* 4.0 pi)) (* 2.0 pi)))
@@ -60,6 +61,7 @@
     (setq pts (cons (mapcar '(lambda (k x y) (+ k (* x (cos a)) (* y (sin a)))) c u v) pts)))
   (append (ew:box pts) (list (distance '(0.0 0.0 0.0) u))))
 
+;; END portable
 ;; For splines refine the four tight extrema. Bound radius by arc length between samples.
 (defun ew:ext (en lo hi key sign / a b p q)
   (repeat 36
@@ -114,6 +116,12 @@
 (defun ew:line (a b lay col lt)
   (if (entmake (list '(0 . "LINE") (cons 8 lay) (cons 62 col) (cons 6 lt)
                      (cons 48 (/ 1.0 (getvar "LTSCALE"))) (cons 10 a) (cons 11 b))) (entlast)))
+(defun ew:prepare (axis blank)
+  (ew:ltype "EW_CENTER2" '(6.0 -1.2 1.2 -1.2))
+  (ew:layer "EW_CENTER" 1 "EW_CENTER2") (ew:layer "EW_DIM" 7 "Continuous")
+  (if axis (progn (ew:ltype "EW_DASH" '(3.0 -1.5)) (ew:layer "EW_AXIS" 2 "EW_DASH")))
+  (if blank (ew:layer "EW_BLANK" 4 "Continuous")))
+;; BEGIN portable
 (defun ew:dim (a b place ang / dia)
   (setq dia (null ang))
   (if (not (entmake (append
@@ -135,22 +143,17 @@
   (setq l (car m) r (cadr m) bot (nth 2 m) top (nth 3 m) c (nth 4 m) rad (nth 5 m)
         w (- (car r) (car l)) h (- (cadr top) (cadr bot)) x (car c) y (cadr c)
         axis (ew:jp-axis m side) mirror-left (equal side "L"))
-  (ew:ltype "EW_CENTER2" '(6.0 -1.2 1.2 -1.2))
-  (ew:layer "EW_CENTER" 1 "EW_CENTER2") (ew:layer "EW_DIM" 7 "Continuous")
+  (ew:prepare axis side)
   (setq half (* 0.5 (max w h))
         a (ew:line (ew:p (- x half) y) (ew:p (+ x half) y) "EW_CENTER" 1 "EW_CENTER2")
         b (ew:line (ew:p x (- y half)) (ew:p x (+ y half)) "EW_CENTER" 1 "EW_CENTER2"))
   (if axis
     (progn
-      (ew:ltype "EW_DASH" '(3.0 -1.5))
-      (ew:layer "EW_AXIS" 2 "EW_DASH")
       (setq sel (ssadd en)) (ssadd a sel) (ssadd b sel)
       (command "_.MIRROR" sel "" (ew:p axis (- y 15.0)) (ew:p axis (+ y 15.0)) "_No")
       (ew:line (ew:p axis (- y 15.0)) (ew:p axis (+ y 15.0)) "EW_AXIS" 2 "EW_DASH")))
   (if side
-    (progn
-      (ew:layer "EW_BLANK" 4 "Continuous")
-      (entmake (list '(0 . "CIRCLE") '(8 . "EW_BLANK") '(62 . 4) '(6 . "Continuous") (cons 10 c) (cons 40 rad)))))
+    (entmake (list '(0 . "CIRCLE") '(8 . "EW_BLANK") '(62 . 4) '(6 . "Continuous") (cons 10 c) (cons 40 rad))))
   (setq off (+ (if side rad half) 9.0))
   (ew:dim l r (ew:p x (+ y off)) 0.0)
   (ew:dim bot top (ew:p (if mirror-left (+ x off) (- x off)) y) (* 0.5 pi))
@@ -165,6 +168,7 @@
                                  (axis "已镜像到右侧，净距 20 mm。")
                                  (T "未镜像。")))
                    " mm，宽度超过 90 mm，仅绘制十字线和宽高标注。"))))
+;; END portable
 (defun ew:jp (/ *error* en m env started item lay side)
   (defun *error* (s)
     (foreach item env (setvar (car item) (cdr item)))
