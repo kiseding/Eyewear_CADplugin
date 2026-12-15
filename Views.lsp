@@ -834,7 +834,7 @@
 (defun ct:yt-read (f kind / row meta n p model front)
   (setq row (read-line f))
   (cond
-    ((or (null row) (= row "INPUT")) (ct:abort "无法转换轮廓，请确认使用 3.4 版几何组件。"))
+    ((or (null row) (= row "INPUT")) (ct:abort "无法转换轮廓，请确认使用 0.1 版几何组件。"))
     ((= kind "CHECK")
      (cond ((= row "OK 0") (eg:values (read-line f)))
            ((wcmatch row "CROSS*") "轮廓自交或重叠，请重选。")
@@ -857,7 +857,7 @@
 ;; Convert the input into a cutting profile and a front projection in drawing coordinates.
 (defun ct:yt-convert (rim kind rx ry tilt / exe file f result)
   (setq exe (strcat (getenv "APPDATA") "\\Eyewear\\Eyewear.Geometry.exe"))
-  (if (not (findfile exe)) (ct:abort "缺少几何组件，请运行 Eyewear 3.4 安装 / 修复。"))
+  (if (not (findfile exe)) (ct:abort "缺少几何组件，请运行 Eyewear 0.1 安装 / 修复。"))
   (setq file (vl-filename-mktemp "EyewearYT" nil ".dat")
         result (vl-catch-all-apply
           '(lambda ()
@@ -1418,7 +1418,7 @@
   (princ "\n   JP   镜片标注与镜像    HT   锤纹    S2A / S2AB   圆弧拟合")
   (princ "\n   TC   智能填充          ZX   文字转线") (princ "\n   三视图")
   (princ "\n     SS   整圈三视图（圈 + 镜片）")
-  (princ "\n     NX   佩戴状态正投影逆向球面片型")
+  (princ "\n     NX   佩戴状态正投影逆向球面片型（仅供参考）")
   (princ "\n     SD   镜片三视图")
   (princ "\n     YT   运动一体片  先选线，再选 A 带倾角 / B 无倾角 / C 展平；柱面 / 球面 / 扫掠（如 6*3）")
   (princ "\n     SR   整圈焊前框结构三视图")
