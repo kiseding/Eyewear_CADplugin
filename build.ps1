@@ -1,4 +1,4 @@
-param([ValidateSet('x86','x64','both')][string]$Platform='both')
+param([ValidateSet('x86','x64','both')][string]$Platform='both', [switch]$WithHinges)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 if (!$root) { $root=$PWD.Path }
@@ -18,12 +18,19 @@ function Read-Lisp($file) {
     if($depth -ne 0){throw "Unclosed form in $file"}
     $s.TrimEnd()
 }
-$parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.lsp','Geometry.lsp','Menu.lsp') {
+$library=Read-Lisp 'Library.lsp'
+if($WithHinges){
+    $catalog=& "$root\hinges.ps1" -Download
+    [IO.File]::WriteAllText("$dist\Eyewear-Hinges.lsp",$catalog,$utf8)
+    $library=(Read-Lisp 'dist\Eyewear-Hinges.lsp') + "`n" + $library
+}
+$parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.lsp','Geometry.lsp','Brow.lsp','Menu.lsp') {
     Read-Lisp $file
 }
+$parts+=$library
 $shared=[regex]::Matches((Read-Lisp 'JP.lsp'),'(?ms)^;; BEGIN portable\r?\n(.*?)^;; END portable')
 if($shared.Count -ne 2){throw 'Missing portable JP sections'}
-$cc=";;; Eyewear-CADCraft managed 1C8777B2`n" + (($shared | ForEach-Object {$_.Groups[1].Value}) -join "`n") + (Read-Lisp 'CadCraft.lsp')
+$cc=";;; Eyewear-CADCraft managed 1C8777B2`n" + (($shared | ForEach-Object {$_.Groups[1].Value}) -join "`n") + (Read-Lisp 'CadCraft.lsp') + "`n" + $library
 if($cc -match '\((?:vla-|vlax-|vl-registry-|getenv )'){throw 'Unsupported CADCraft API'}
 [IO.File]::WriteAllText("$dist\Eyewear-CADCraft.lsp",$cc,$utf8)
 $all=$parts -join "`r`n`r`n"
@@ -31,7 +38,7 @@ $m=[IO.File]::ReadAllText((Join-Path $root 'Eyewear.mnu'),$utf8)
 $entries=[regex]::Matches($m,'\]((?:\^C\^C)?(\w+);)')
 $commands=$entries | ForEach-Object {$_.Groups[2].Value}
 foreach($cmd in $commands){if($all -notmatch "\(defun c:$cmd\s"){throw "Missing command $cmd"}}
-if($all -match '\(defun c:cp\s' -or $commands.Count -ne 21){throw 'Menu check failed'}
+if($all -match '\(defun c:cp\s' -or $commands.Count -ne 23){throw 'Menu check failed'}
 if($m -notmatch '\]YT;' -or $all -notmatch '(?s)\(defun ct:yt-run .*?\(ct:pick-open .*?\(ct:yt-check rim\).*?\(ct:choice ''YTK ' -or
    $all -notmatch '(?s)\(defun c:yt .*?"_I".*?\(ct:guard ''ct:yt-run\)'){throw 'YT selection must precede type prompt'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -52,7 +59,8 @@ try {
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if (!(Test-Path $csc)) {throw 'Install .NET Framework 4.x with the C# compiler.'}
 & $csc /nologo /target:winexe /platform:anycpu /codepage:65001 /optimize+ /r:System.Drawing.dll /r:System.Core.dll `
-    "/out:$dist\Eyewear.Geometry.exe" "$root\Geometry.cs" "$root\Shield.cs"
+    "/r:$(Split-Path $csc)\WPF\WindowsBase.dll" "/r:$(Split-Path $csc)\WPF\PresentationCore.dll" `
+    "/out:$dist\Eyewear.Geometry.exe" "$root\Geometry.cs" "$root\Shield.cs" "$root\Brow.cs"
 if($LASTEXITCODE -ne 0){throw 'Geometry compilation failed'}
 $targets=if ($Platform -eq 'both') { 'x86','x64' } else { $Platform }
 foreach ($arch in $targets) {

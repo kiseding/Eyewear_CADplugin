@@ -21,4 +21,4 @@ if(!$cs.SaveAs("$pwd\Native.cuix")){throw 'Save failed'}
 $reopen=[Autodesk.AutoCAD.Customization.CustomizationSection]::new("$pwd\Native.cuix")
 $items=$reopen.MenuGroup.PopMenus[0].PopMenuItems
 $items | ForEach-Object {Write-Output "$($_.Name) $($_.MacroID)"}
-if(@($items | Where-Object MacroID).Count -ne 21){throw 'wrong menu size'}
+if(@($items | Where-Object MacroID).Count -ne 23){throw 'wrong menu size'}

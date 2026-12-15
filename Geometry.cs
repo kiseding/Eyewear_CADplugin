@@ -241,69 +241,156 @@ static partial class Geometry {
         foreach(P p in restored) output.WriteLine(p-mid);
     }
 
-    static void Line(TextWriter w,P a,P b) {
-        if((b-a).Norm>Eps) w.WriteLine("L {0} {1}",a,b);
+    // Each font contour is already ordered. Store the outgoing bulge on each
+    // vertex, including the final segment back to the first vertex.
+    sealed class Ring {
+        readonly List<string> vertices=new List<string>();
+        P first,last;
+        public void Add(P a,P d,double bulge) {
+            if((d-a).Norm<=Eps) return;
+            if(vertices.Count==0) first=a;
+            else if((last-a).Norm>Eps) throw new InvalidDataException("FONT");
+            vertices.Add(a+" "+bulge.ToString("0.0##############"));
+            last=d;
+        }
+        public void Write(TextWriter w) {
+            if(vertices.Count==0) return;
+            if(vertices.Count<2 || (last-first).Norm>Eps) throw new InvalidDataException("FONT");
+            w.WriteLine("P {0}",vertices.Count);
+            foreach(string vertex in vertices) w.WriteLine(vertex);
+        }
     }
     static P Cubic(P a,P b,P c,P d,double t) {
         double s=1-t;
         return a*(s*s*s)+b*(3*t*s*s)+c*(3*t*t*s)+d*(t*t*t);
     }
-    // Fit each cubic independently, preserving sharp joins and closed counters.
-    static void Fit(TextWriter w,P a,P b,P c,P d,double tol,int level) {
-        P chord=d-a,mid=Cubic(a,b,c,d,0.5),u=mid-a;
-        double length=chord.Norm;
-        if(length>Eps) {
-            if(Math.Max(Math.Abs(chord.Cross(b-a)),Math.Abs(chord.Cross(c-a)))<=tol*length &&
-               chord.Dot(b-a)>=0 && chord.Dot(c-a)>=chord.Dot(b-a) && chord.Dot(d-c)>=0) {
-                Line(w,a,d); return;
-            }
-            double det=2*u.Cross(chord);
-            if(Math.Abs(det)>1e-14) {
-                double uu=u.Dot(u),vv=chord.Dot(chord);
-                P center=a+new P((uu*chord.Y-vv*u.Y)/det,(vv*u.X-uu*chord.X)/det);
-                double radius=(a-center).Norm;
-                bool ok=(a-center).Cross(d-center)*det>0 && radius<1e7;
-                P last=a;
-                for(int i=1;ok && i<=16;i++) {
-                    P p=Cubic(a,b,c,d,i/16.0);
-                    ok=Math.Abs((p-center).Norm-radius)<=tol*0.85 && (last-center).Cross(p-center)*det>=0;
-                    last=p;
+    static P Unit(P v) { return v.Norm>Eps ? v*(1/v.Norm) : new P(); }
+    // Minor arc from start to join with a prescribed tangent at start.
+    struct HalfArc {
+        P start,join,center,chord;
+        double radius;
+        public HalfArc(P a,P j,P tangent) {
+            start=a; join=j; chord=j-a;
+            double cross=tangent.Cross(chord);
+            radius=Math.Abs(cross)<1e-10*chord.Norm ? 0 : chord.Dot(chord)/(2*cross);
+            center=a+new P(-tangent.Y,tangent.X)*radius;
+        }
+        public double Error(P p) {
+            double t=(p-start).Dot(chord)/chord.Dot(chord);
+            if(t<=0) return (p-start).Norm;
+            if(t>=1) return (p-join).Norm;
+            return radius==0 ? Math.Abs((p-start).Cross(chord))/chord.Norm :
+                   Math.Abs((p-center).Norm-Math.Abs(radius));
+        }
+        public void Append(Ring ring,bool reverse) {
+            // tan(sweep/4) from signed sin(sweep/2). The second half was
+            // fitted backwards, so reverse its traversal and its bulge.
+            double s=radius==0 ? 0 : chord.Norm/(2*radius);
+            double bulge=s/(1+Math.Sqrt(Math.Max(0,1-s*s)));
+            if(reverse) ring.Add(join,start,-bulge);
+            else ring.Add(start,join,bulge);
+        }
+    }
+    // Equal tangent distances give two arcs with a common tangent at j. Carry
+    // the shared derivative through subdivision, including at inflections.
+    static void Fit(Ring ring,P a,P b,P c,P d,P u,P v,double tol,int level) {
+        P z=d-a;
+        double len=z.Norm;
+        if(len>Eps && z.Dot(u)>0 && z.Dot(v)>0 && z.Dot(c-b)>=0) {
+            double k=z.Dot(u+v),q=z.Dot(z);
+            double h=q/(k+Math.Sqrt(k*k+q*(u-v).Dot(u-v)));
+            P j=a+(z+(u-v)*h)*0.5;
+            if((j-a).Dot(u)>Eps && (d-j).Dot(v)>Eps && (j-a).Dot(d-j)>0) {
+                HalfArc left=new HalfArc(a,j,u),right=new HalfArc(d,j,v*(-1));
+                bool ok=true;
+                for(int i=1;i<32;i++) {
+                    P p=Cubic(a,b,c,d,i/32.0);
+                    if(Math.Min(left.Error(p),right.Error(p))>tol*0.8) {ok=false;break;}
                 }
-                if(ok) { w.WriteLine("A {0} {1} {2}",center,det>0?a:d,det>0?d:a); return; }
+                if(ok) {left.Append(ring,false);right.Append(ring,true);return;}
             }
         }
-        if(level>=18 || (length<Eps && (b-a).Norm<Eps && (c-a).Norm<Eps)) { Line(w,a,d); return; }
+        if(level>=22 || (len<Eps && (b-a).Norm<Eps && (c-a).Norm<Eps)) {ring.Add(a,d,0);return;}
         P ab=(a+b)*0.5,bc=(b+c)*0.5,cd=(c+d)*0.5;
-        Fit(w,a,ab,(ab+bc)*0.5,mid,tol,level+1);
-        Fit(w,mid,(bc+cd)*0.5,cd,d,tol,level+1);
+        P l=(ab+bc)*0.5,r=(bc+cd)*0.5,m=(l+r)*0.5,t=Unit(r-l);
+        Fit(ring,a,ab,l,m,u,t,tol,level+1);
+        Fit(ring,m,r,cd,d,t,v,tol,level+1);
+    }
+    sealed class Span {
+        public P A,B,C,D,U,V;
+        public bool Straight;
+        public Span(P a,P b,P c,P d,bool straight) {
+            A=a;B=b;C=c;D=d;Straight=straight;
+            U=Unit((b-a).Norm>Eps?b-a:(c-a).Norm>Eps?c-a:d-a);
+            V=Unit((d-c).Norm>Eps?d-c:(d-b).Norm>Eps?d-b:d-a);
+        }
+    }
+    static void Contour(TextWriter w,List<Span> spans,double tol) {
+        for(int i=0;i<spans.Count;i++) {
+            Span p=spans[i],n=spans[(i+1)%spans.Count];
+            // Rounding of TrueType control points can split a smooth tangent.
+            // Lock straight edges and leave designed corners untouched.
+            if(p.V.Dot(n.U)>Math.Cos(3*Math.PI/180) && !(p.Straight && n.Straight))
+                p.V=n.U=p.Straight?p.V:n.Straight?n.U:Unit(p.V+n.U);
+        }
+        var ring=new Ring();
+        foreach(Span s in spans) {
+            if(s.Straight) ring.Add(s.A,s.D,0);
+            else Fit(ring,s.A,s.B,s.C,s.D,s.U,s.V,tol,0);
+        }
+        ring.Write(w);
+        spans.Clear();
+    }
+    static void TraceGlyph(TextWriter w,GraphicsPath path,P origin,P x,P y,double tol) {
+        if(path.PointCount==0) return;
+        var pts=path.PathPoints.Select(p=>origin+x*p.X-y*p.Y).ToArray();
+        var types=path.PathTypes;
+        var spans=new List<Span>();
+        P first=pts[0],prev=first;
+        for(int i=0;i<pts.Length;i++) {
+            switch(types[i]&7) {
+                case 0: first=pts[i]; break;
+                case 1: if((pts[i]-prev).Norm>Eps) spans.Add(new Span(prev,prev,pts[i],pts[i],true)); break;
+                case 3: spans.Add(new Span(prev,pts[i],pts[i+1],pts[i+2],false)); i+=2; break;
+                default: throw new InvalidDataException("FONT");
+            }
+            prev=pts[i];
+            if((types[i]&128)!=0) {
+                if((first-prev).Norm>Eps) spans.Add(new Span(prev,prev,first,first,true));
+                Contour(w,spans,tol);
+            }
+        }
+        if(spans.Count!=0) throw new InvalidDataException("FONT");
     }
     static void Outline(TextReader input,TextWriter output,double tol) {
         string line;
         output.WriteLine("OK 0");
         while((line=input.ReadLine())!=null) {
-            double[] box=Numbers(line);
-            string family=input.ReadLine(),text=input.ReadLine().Replace("\\P","\n");
-            FontStyle style=(FontStyle)(int)box[5];
+            if(!line.StartsWith("T ")) throw new InvalidDataException("INPUT");
+            double[] run=Numbers(line.Substring(2));
+            string family=input.ReadLine(),text=input.ReadLine();
+            if(run.Length<6 || run[2]<=0 || run[3]<=0 || (run.Length!=6 && run.Length!=6+text.Length))
+                throw new InvalidDataException("INPUT");
+            FontStyle style=(FontStyle)(int)run[5];
             using(var path=new GraphicsPath())
             using(var font=new FontFamily(family))
             using(var fmt=(StringFormat)StringFormat.GenericTypographic.Clone()) {
-                fmt.Alignment=(StringAlignment)(int)box[6];
-                path.AddString(text,font,(int)style,1024,new PointF(0,0),fmt);
-                var bounds=path.GetBounds();
-                if(bounds.Width<=0 || bounds.Height<=0 || box[2]<=0 || box[3]<=0) throw new InvalidDataException("EMPTY");
-                P origin=new P(box[0],box[1]),x=new P(Math.Cos(box[4]),Math.Sin(box[4])),y=new P(-x.Y,x.X);
-                var pts=path.PathPoints.Select(p=>origin+x*((p.X-bounds.Left)*box[2]/bounds.Width)+y*((bounds.Bottom-p.Y)*box[3]/bounds.Height)).ToArray();
-                var types=path.PathTypes;
-                P first=pts[0],prev=first;
-                for(int i=0;i<pts.Length;i++) {
-                    switch(types[i]&7) {
-                        case 0: first=pts[i]; break;
-                        case 1: Line(output,prev,pts[i]); break;
-                        case 3: Fit(output,prev,pts[i],pts[i+1],pts[i+2],tol,0); i+=2; break;
-                        default: throw new InvalidDataException("FONT");
-                    }
-                    prev=pts[i];
-                    if((types[i]&128)!=0) Line(output,prev,first);
+                // CAD height is the capital height, not the ink box of the run.
+                int em=font.GetEmHeight(style);
+                var baseline=new PointF(0,-font.GetCellAscent(style));
+                path.AddString("H",font,(int)style,em,baseline,fmt);
+                double cap=-path.GetBounds().Top;
+                if(cap<=0) throw new InvalidDataException("FONT");
+                double scale=run[2]/cap;
+                P origin=new P(run[0],run[1]),dir=new P(Math.Cos(run[4]),Math.Sin(run[4]));
+                P x=dir*(scale*run[3]),y=new P(-dir.Y,dir.X)*scale;
+                bool positioned=run.Length>6;
+                for(int i=0;i<(positioned?text.Length:1);i++) {
+                    string glyph=positioned?text.Substring(i,1):text;
+                    if(String.IsNullOrWhiteSpace(glyph)) continue;
+                    path.Reset();
+                    path.AddString(glyph,font,(int)style,em,baseline,fmt);
+                    TraceGlyph(output,path,positioned?origin+dir*run[6+i]:origin,x,y,tol);
                 }
             }
         }
@@ -318,6 +405,7 @@ static partial class Geometry {
                 string mode=input.ReadLine();
                 double tol=double.Parse(input.ReadLine());
                 if(mode=="TC") Fill(input,output,tol);
+                else if(mode=="MK") BrowViews(input,output,tol);
                 else if(mode=="YT") ShieldViews(input,output,tol);
                 else if(mode=="NX") ReverseLens(input,output,tol);
                 else if(mode=="ZX" && tol>0) Outline(input,output,tol);

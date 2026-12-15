@@ -3,6 +3,7 @@
 **EWMAIN
 [Eyewear]
 [镜片标注、原片圆与镜像  JP]^C^CJP;
+[铰链库  LK]^C^CLK;
 [--]
 [运动一体片三视图  YT]YT;
 [正投影逆向片型（仅供参考）  NX]^C^CNX;
@@ -11,6 +12,7 @@
 [整圈焊前框三视图  SR]^C^CSR;
 [板材三视图  SF]^C^CSF;
 [半框三视图  HR]^C^CHR;
+[一体眉框三视图  MK]^C^CMK;
 [--]
 [包络框与中心线  BB]^C^CBB;
 [快速闭合  EE]^C^CEE;

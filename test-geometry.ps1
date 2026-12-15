@@ -13,6 +13,65 @@ function Invoke-Geometry([string]$Data) {
     }
 }
 
+# MK: same front view, 1 mm insertion versus a flush rim. Keep the test
+# independent of the number and ordering of paths returned by WPF.
+function Test-Brow {
+    $left="P`n-59 0`n-52 14`n-34 21`n-16 14`n-9 0`n-16 -14`n-34 -21`n-52 -14`n-59 0"
+    $right="P`n9 0`n16 14`n34 21`n52 14`n59 0`n52 -14`n34 -21`n16 -14`n9 0"
+    $lo="P`n-60 0`n-53 15`n-34 22`n-15 15`n-8 0`n-15 -15`n-34 -22`n-53 -15`n-60 0"
+    $ro="P`n8 0`n15 15`n34 22`n53 15`n60 0`n53 -15`n34 -22`n15 -15`n8 0"
+    $crest="P`n-59 0`n-68 4`n-68 16`n-34 26`n-8 15`n8 15`n34 26`n68 16`n68 4`n59 0"
+    $bridge="P`n9 0`n5 6`n-5 6`n-9 0"
+    $full="$left`n$lo`n$right`n$ro`n$crest`n$bridge"
+    $wire="$left`n$right`n$crest`n$bridge"
+    $closed="$left`n$right`n$crest`n52 14`n34 21`n16 14`n9 0`n5 6`n-5 6`n-9 0`n-16 14`n-34 21`n-52 14`n-59 0"
+    $header="MK`n87.1666666667`n"
+    $a="A`n5 8 2 2 4 1 0`n"
+    $b="B`n5 8 2 2 4 0 0`n"
+    $c="C`n5 8 2 0 4 0 0.5`n"
+    $views=@()
+    foreach($sample in ($a+$full),($b+$full),($c+$wire),($c+$closed)) {
+        $rows=@(Invoke-Geometry ($header+$sample))
+        if($rows[0] -ne 'OK 0'){throw "MK $($sample[0]): $($rows[0])"}
+        $box=@{}
+        for($i=1;$i -lt $rows.Count;){
+            if($rows[$i] -notmatch '^([A-Z]+ [TS]) (\d+)$'){throw 'MK path header'}
+            $key=$Matches[1]
+            $n=[int]$Matches[2]
+            $i++
+            if($n -lt 3 -or $i+$n -gt $rows.Count){throw 'MK invalid contour'}
+            if(!$box.ContainsKey($key)){$box[$key]=@(1e9,1e9,-1e9,-1e9)}
+            $bounds=$box[$key]
+            foreach($point in $rows[$i..($i+$n-1)]){
+                $x,$y=[double[]]$point.Split(' ')
+                $bounds[0]=[math]::Min($bounds[0],$x)
+                $bounds[1]=[math]::Min($bounds[1],$y)
+                $bounds[2]=[math]::Max($bounds[2],$x)
+                $bounds[3]=[math]::Max($bounds[3],$y)
+            }
+            $i+=$n
+        }
+        $part=if($sample[0] -eq 'C'){'WIRE'}else{'RIM'}
+        foreach($label in 'BROW','LENS',$part){foreach($axis in 'T','S'){
+            if(!$box.ContainsKey("$label $axis")){throw "MK missing $label $axis"}
+        }}
+        if($box.Count -ne 6 -or [math]::Abs($box['BROW T'][2]-$box['BROW T'][0]-136) -gt 0.001){throw 'MK brow width or parts'}
+        if($part -eq 'WIRE' -and ($box['WIRE S'][3] -gt 0.251 -or [math]::Abs($box['WIRE S'][1]+21.25) -gt 0.01)){throw 'MK wire must follow lower arc'}
+        $views+=$box
+    }
+    foreach($key in $views[0].Keys){
+        foreach($j in 0..3){
+            $delta=$views[0][$key][$j]-$views[1][$key][$j]
+            $expected=if(($key -eq 'BROW T' -and $j%2 -eq 1) -or ($key -eq 'BROW S' -and $j%2 -eq 0)){1}else{0}
+            if([math]::Abs($delta-$expected) -gt 0.001){throw "MK $key inset: $delta"}
+        }
+    }
+    if((Invoke-Geometry ($header+$a+$full.Replace('-9 0','-9 0').Replace('5 6' + "`n-9 0",'5 6' + "`n-7 0"))) -ne 'MK_LEFT'){throw 'MK accepted disconnected left bridge'}
+    if((Invoke-Geometry ($header+$a.Replace('4 1 0','4 3 0')+$full)) -ne 'MK_THICK'){throw 'MK accepted excessive inset'}
+    Write-Output 'MK: 136 mm brow, 1 mm inset in both views, flush rim, lower wire, open/closed brow and invalid joints passed.'
+}
+Test-Brow
+
 # YT selection must pass validation before surface parameters are available.
 $check="YT`n0`nCHECK`n0 0`nP`n"
 $flat="110 65`n270 65`n270 15`n202 15`n190 32`n178 15`n110 15`n110 65"
@@ -156,13 +215,44 @@ if ((Invoke-Geometry "TC`n0.1`n$boundary`nP`n0 0`n-1 -1") -notlike 'BRANCH *') {
 if ((Invoke-Geometry "TC`n0`nP`n0 0`n2 2`n2 0`n0 2`n0 0") -notlike 'CROSS *') {throw 'Crossing accepted'}
 Write-Output 'TC: one bridge, hole and island; oversized gap, branch and crossing rejected.'
 
-function Test-Outline([string]$Face,[string]$Text) {
-    $strokes = @(Invoke-Geometry "ZX`n0.001`n-10 5 60 12 0.45 0 0`n$Face`n$Text")
+# Decode the outgoing DXF bulge including the segment back to vertex zero.
+function Expand-Outline([string[]]$Rows, [int]$Expected=0) {
+    if ($Rows[0] -ne 'OK 0') {throw "ZX failed: $($Rows[0])"}
+    $rings=0
+    $pos=1
+    while ($pos -lt $Rows.Count) {
+        if ($Rows[$pos] -notmatch '^P (\d+)$') {throw 'Missing contour header'}
+        $n=[int]$Matches[1]
+        $pos++
+        if ($n -lt 2 -or $pos+$n -gt $Rows.Count) {throw 'Truncated glyph contour'}
+        for ($j=0; $j -lt $n; $j++) {
+            $p=$Rows[$pos+$j].Split(' ')
+            $q=$Rows[$pos+(($j+1)%$n)].Split(' ')
+            $b=[double]$p[2]
+            if ($p.Length -ne 3 -or [math]::Abs($b) -gt 1) {throw 'Invalid polyline vertex'}
+            $dx=[double]$q[0]-[double]$p[0]
+            $dy=[double]$q[1]-[double]$p[1]
+            if ($dx*$dx+$dy*$dy -lt 1e-18) {throw 'Zero-length segment'}
+            $ends="$($p[0]) $($p[1]) $($q[0]) $($q[1])"
+            if ($b -eq 0) {"L $ends"; continue}
+            $k=(1-$b*$b)/(4*$b)
+            $cx=[double]$p[0]+$dx/2-$k*$dy
+            $cy=[double]$p[1]+$dy/2+$k*$dx
+            "A $cx $cy $ends"
+        }
+        $pos+=$n
+        $rings++
+    }
+    if (!$rings -or ($Expected -and $Expected -ne $rings)) {throw "ZX expected $Expected contours, got $rings"}
+}
+function Test-Outline([string]$Face,[string]$Text,[int]$Expected=0) {
+    $rows = @(Invoke-Geometry "ZX`n0.001`nT -10 5 12 0.8 0.45 0`n$Face`n$Text")
+    $strokes = @(Expand-Outline $rows $Expected)
     $lines = ($strokes -match '^L ').Count
     $arcs = ($strokes -match '^A ').Count
-    if ($strokes[0] -ne 'OK 0' -or !$lines -or !$arcs -or ($lines+$arcs+1) -ne $strokes.Count) {throw "Unexpected ZX output: $($strokes[0])"}
+    if (!$arcs -or (!$lines -and $Text -ne '8')) {throw 'Missing line or arc segments'}
     $ends = @{}
-    foreach ($s in $strokes[1..($strokes.Count-1)]) {
+    foreach ($s in $strokes) {
         $v = $s.Split(' ')
         if ($v[0] -eq 'A') {
             $r1 = [math]::Sqrt([math]::Pow(([double]$v[3]-[double]$v[1]),2)+[math]::Pow(([double]$v[4]-[double]$v[2]),2))
@@ -173,20 +263,69 @@ function Test-Outline([string]$Face,[string]$Text) {
         $ends[($v[-2]+' '+$v[-1])]++
     }
     foreach ($degree in $ends.Values) {if ($degree % 2) {throw 'Unclosed glyph contour'}}
-    Write-Output "ZX ($Face): $lines lines, $arcs arcs; closed glyph contours."
+    Write-Output "ZX ($Face $Text): $lines lines, $arcs arcs; $(($rows -match '^P ').Count) closed glyph contours."
 }
-Test-Outline 'Arial' 'AB08'
-Test-Outline 'Arial' 'AB\P08'
+Test-Outline 'Arial' 'D' 2
+Test-Outline 'Arial' '8' 3
+Test-Outline 'Arial' 'AB08' 10
+Test-Outline 'Arial' 'FDDAWFDR' 13
 # CAD provides positioned runs for MTEXT. The worker must not scale them into one box.
 $header="ZX`n0.001`n"
-$upper="-10 35 60 12 0.45 0 0`nArial`nAB08"
-$lower="7 -12 24 8 -0.15 1 0`nArial`nB80"
+$upper="T -10 35 12 0.8 0.45 0 0 11 23 34`nArial`nAB08"
+$lower="T 7 -12 8 1 -0.15 1 0 10 19`nArial`nB80"
 $one=@(Invoke-Geometry ($header+$upper))
 $two=@(Invoke-Geometry ($header+$lower))
 $both=@(Invoke-Geometry ($header+$upper+"`n"+$lower))
 if($one.Count -lt 2 -or $two.Count -lt 2 -or $both[0] -ne 'OK 0' -or
    ($both -join "`n") -ne (($one+$two[1..($two.Count-1)]) -join "`n")) {throw 'ZX positioned runs changed during batch conversion'}
 Write-Output 'ZX: two positioned text runs match separate conversions at 0.001 mm.'
+
+# AutoCAD 2018 TEXTBOX: Arial, baseline (10,20), 10 mm, width factor 0.8.
+function Test-CadText([string[]]$Rows) {
+    $joints=@{}
+    $edges=@()
+    $xs=foreach($row in $Rows){
+        $v=$row.Split(' ')
+        $arc=$v[0] -eq 'A'
+        $x1=[double]$v[-4]; $y1=[double]$v[-3]; $x2=[double]$v[-2]; $y2=[double]$v[-1]
+        $x1; $x2
+        if(!$arc -and [math]::Abs($x1-$x2) -lt 1e-7 -and [math]::Abs($y1-20) -lt 1e-7 -and [math]::Abs($y2-30) -lt 1e-7){$edges+=$x1}
+        foreach($i in -4,-2){
+            $x=[double]$v[$i]; $y=[double]$v[$i+1]
+            $key='{0:F7},{1:F7}' -f $x,$y
+            $angle=if($arc){[math]::Atan2($y-[double]$v[2],$x-[double]$v[1])+[math]::PI/2}else{[math]::Atan2($y2-$y1,$x2-$x1)}
+            $joints[$key]+= @(@{arc=$arc;angle=$angle;x=$x})
+        }
+    }
+    $bounds=$xs|Measure-Object -Minimum -Maximum
+    if([math]::Abs($bounds.Minimum-10.91678035) -gt 0.00001 -or [math]::Abs($bounds.Maximum-73.79809004) -gt 0.00001){throw 'ZX left or right bearing changed'}
+    foreach($expected in 10.91678035,17.68894952,25.75989086,58.66030014,66.74761255){
+        if(!($edges|Where-Object {[math]::Abs($_-$expected) -lt 0.00001})){throw "ZX stem missing at $expected"}
+    }
+    $aa=0; $la=0; $corners=0; $worst=0.0; $sharp=0
+    foreach($pair in $joints.Values){
+        if($pair.Count -ne 2){throw 'Unmatched glyph endpoints'}
+        $sin=[math]::Abs([math]::Sin($pair[0].angle-$pair[1].angle))
+        $x=$pair[0].x
+        if(!(($x -gt 17 -and $x -lt 32.5) -or ($x -gt 58.5 -and $x -lt 66))){
+            if($pair[0].arc -or $pair[1].arc){
+                if($sin -gt 0.2){$sharp++}
+                elseif($sin -gt 1e-6){throw "ZX tangent break at X=$x"}
+            }
+            continue
+        }
+        if($pair[0].arc -and $pair[1].arc){$aa++}
+        elseif($pair[0].arc -or $pair[1].arc){$la++}
+        else{if($sin -gt 0.999999){$corners++}; continue}
+        $worst=[math]::Max($worst,$sin)
+    }
+    if($sharp -ne 5){throw "ZX A/W/R: expected five original sharp arc joins, got $sharp"}
+    if($aa -lt 6 -or $la -ne 12 -or $corners -ne 12 -or $worst -gt 1e-6){throw "ZX D joins: $aa arcs, $la transitions, $corners corners, error $worst"}
+    Write-Output "ZX FDDAWFDR: bearings and stems match; $aa arc/arc, $la line/arc joints; max tangent sine $worst."
+}
+$cadRun="T 10 20 10 0.8 0 0 0 6.826739427012 14.897680763984 22.968622100955 30.422919508868 40.971350613915 47.798090040928 55.869031377899`nArial`nFDDAWFDR"
+$result=@(Invoke-Geometry ($header+$cadRun))
+Test-CadText @(Expand-Outline $result 13)
 if (Test-Path "$env:WINDIR\Fonts\msyh.ttc") {
     Test-Outline 'Microsoft YaHei' ([string][char]0x773c+[char]0x955c+'08')
 }

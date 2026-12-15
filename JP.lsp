@@ -139,14 +139,13 @@
 (defun ew:jp-axis (m side)
   (cond ((equal side "R") (+ (caadr m) 10.0))
         ((equal side "L") (- (caar m) 10.0))))
-(defun ew:draw (en m side / l r bot top c rad w h x y axis a b sel off half mirror-left dia-ang)
+(defun ew:draw (en m side / l r bot top c rad w h x y axis a b sel off mirror-left dia-ang)
   (setq l (car m) r (cadr m) bot (nth 2 m) top (nth 3 m) c (nth 4 m) rad (nth 5 m)
         w (- (car r) (car l)) h (- (cadr top) (cadr bot)) x (car c) y (cadr c)
         axis (ew:jp-axis m side) mirror-left (equal side "L"))
   (ew:prepare axis side)
-  (setq half (* 0.5 (max w h))
-        a (ew:line (ew:p (- x half) y) (ew:p (+ x half) y) "EW_CENTER" 1 "EW_CENTER2")
-        b (ew:line (ew:p x (- y half)) (ew:p x (+ y half)) "EW_CENTER" 1 "EW_CENTER2"))
+  (setq a (ew:line (ew:p (car l) y) (ew:p (car r) y) "EW_CENTER" 1 "EW_CENTER2")
+        b (ew:line (ew:p x (cadr bot)) (ew:p x (cadr top)) "EW_CENTER" 1 "EW_CENTER2"))
   (if axis
     (progn
       (setq sel (ssadd en)) (ssadd a sel) (ssadd b sel)
@@ -154,7 +153,7 @@
       (ew:line (ew:p axis (- y 15.0)) (ew:p axis (+ y 15.0)) "EW_AXIS" 2 "EW_DASH")))
   (if side
     (entmake (list '(0 . "CIRCLE") '(8 . "EW_BLANK") '(62 . 4) '(6 . "Continuous") (cons 10 c) (cons 40 rad))))
-  (setq off (+ (if side rad half) 9.0))
+  (setq off (+ (if side rad (* 0.5 (max w h))) 9.0))
   (ew:dim l r (ew:p x (+ y off)) 0.0)
   (ew:dim bot top (ew:p (if mirror-left (+ x off) (- x off)) y) (* 0.5 pi))
   (if side
