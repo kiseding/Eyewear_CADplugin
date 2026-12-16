@@ -11,7 +11,8 @@ static partial class Geometry {
     sealed class Brow {
         readonly List<P>[] lens=new List<P>[2], rim=new List<P>[2], cord=new List<P>[2];
         readonly P[] center=new P[2];
-        readonly double[] nose=new double[2];
+        readonly P mid;
+        readonly double curvature, browZero;
         readonly double radius, face, tilt, lensT, rimT, browT, inset, wire;
         readonly string mode;
         readonly List<P> brow;
@@ -104,10 +105,9 @@ static partial class Geometry {
                     if(!Inside(p[0],outer)) throw new InvalidDataException("MK_RIM");
                     Validate(new List<List<P>>{p,outer});
                 }
-                var edge=rim[i]??p;
-                nose[i]=i==0?edge.Max(q=>q.X):edge.Min(q=>q.X);
             }
-            if(nose[1]<=nose[0]+Eps) throw new InvalidDataException("MK_ORDER");
+            if((rim[1]??lens[1]).Min(p=>p.X)<=(rim[0]??lens[0]).Max(p=>p.X)+Eps)
+                throw new InvalidDataException("MK_ORDER");
             var crest=paths[n++];
             if(n==paths.Count) {
                 brow=Loop(crest);
@@ -121,45 +121,65 @@ static partial class Geometry {
             }
             if(brow.Min(p=>p.X)>=center[0].X || brow.Max(p=>p.X)<=center[1].X ||
                brow.Max(p=>p.Y)<=Math.Min(center[0].Y,center[1].Y)) throw new InvalidDataException("MK_BROW");
+            // The tangent at each eye centre has the signed monocular face angle.
+            // Use the two upper contacts only for placement, not for curvature.
+            mid=(center[0]+center[1])*0.5;
+            double half=(center[1].X-center[0].X)/2;
+            curvature=Math.Sin(v[0]*Math.PI/180)/half;
+            browZero=(Seat(0)+Seat(1))/2-Sag(half);
             var all=brow.Concat(rim[0]??lens[0]).Concat(rim[1]??lens[1]).ToList();
-            double front=all.Min(p=>Depth(p))-browT-1;
+            double nearest=brow.Min(p=>BrowDepth(p));
+            for(int i=0;i<2;i++) nearest=Math.Min(nearest,(rim[i]??lens[i]).Min(p=>Eye(i,p)));
+            double front=nearest-browT-1;
             top=all.Max(p=>p.Y)+40-front;right=all.Max(p=>p.X)+50-front;
+        }
+        double Seat(int i) {
+            var path=rim[i]??lens[i];
+            double x=center[i].X,y=double.MinValue;
+            P a=path.Last();
+            foreach(P b in path) {
+                if((a.X<=x && b.X>x) || (b.X<=x && a.X>x))
+                    y=Math.Max(y,a.Y+(b.Y-a.Y)*(x-a.X)/(b.X-a.X));
+                a=b;
+            }
+            return Eye(i,new P(x,y))+tilt*(y-mid.Y);
+        }
+        double Sag(double x) {
+            // Rationalized circular sag also handles zero and negative wrap.
+            double u=curvature*x;
+            if(Math.Abs(u)>1+1e-12) throw new InvalidDataException("MK_WRAP");
+            return x*u/(1+Math.Sqrt(Math.Max(0,1-u*u)));
+        }
+        double BrowDepth(P p) {
+            return browZero+Sag(p.X-mid.X)-tilt*(p.Y-mid.Y);
         }
         double Eye(int i,P p) {
             P a=p-center[i];double z=radius*radius-a.Dot(a);
             if(z<=0) Fail("RADIUS",p);
             return radius-Math.Sqrt(z)+(i==0?-face:face)*a.X-tilt*a.Y;
         }
-        double Depth(P p) {
-            if(p.X<=nose[0]) return Eye(0,p);
-            if(p.X>=nose[1]) return Eye(1,p);
-            double u=(p.X-nose[0])/(nose[1]-nose[0]);
-            return (1-u)*Eye(0,new P(nose[0],p.Y))+u*Eye(1,new P(nose[1],p.Y));
-        }
         // Cut the actual footprint into strips, pairing intersections by parity
-        // to keep holes and concave lobes. A section's depth is convex within
-        // each eye; split at both bridge seams before finding its extrema.
-        P Bounds(bool side,double axis,double lo,double hi) {
-            double min=double.MaxValue,max=double.MinValue;
-            Func<double,double> f=t=>Depth(side?new P(t,axis):new P(axis,t));
-            var cuts=new List<double>{lo};
-            if(side) foreach(double x in nose) if(x>lo && x<hi) cuts.Add(x);
-            cuts.Add(hi);
-            for(int j=1;j<cuts.Count;j++) {
-                double a=cuts[j-1],b=cuts[j],fa=f(a),fb=f(b);
-                min=Math.Min(min,Math.Min(fa,fb));max=Math.Max(max,Math.Max(fa,fb));
-                for(int k=0;k<24 && b-a>0.0001;k++) {
-                    double u=(2*a+b)/3,v=(a+2*b)/3;
-                    if(f(u)<f(v)) b=v; else a=u;
-                }
-                min=Math.Min(min,f((a+b)/2));
+        // to keep holes and concave lobes. A brow strip is linear vertically;
+        // horizontally its only possible interior extremum is the bridge axis.
+        P Bounds(int eye,bool side,double axis,double lo,double hi) {
+            P a=side?new P(lo,axis):new P(axis,lo),b=side?new P(hi,axis):new P(axis,hi);
+            if(eye<0) {
+                double u=BrowDepth(a),v=BrowDepth(b);
+                double m=side && lo<mid.X && mid.X<hi?BrowDepth(new P(mid.X,axis)):u;
+                return new P(Math.Min(m,Math.Min(u,v)),Math.Max(m,Math.Max(u,v)));
             }
-            return new P(min,max);
+            // Convex lens section: solve for the stationary point, then clamp.
+            double da=Eye(eye,a),db=Eye(eye,b);
+            double slope=side?(eye==0?-face:face):-tilt;
+            double d=axis-(side?center[eye].Y:center[eye].X);
+            double t=(side?center[eye].X:center[eye].Y)-slope*Math.Sqrt((radius*radius-d*d)/(1+slope*slope));
+            double min=lo<t && t<hi?Eye(eye,side?new P(t,axis):new P(axis,t)):Math.Min(da,db);
+            return new P(min,Math.Max(da,db));
         }
         static double Hit(Edge edge,double x) {
             return edge.A.Y+(edge.B.Y-edge.A.Y)*(x-edge.A.X)/(edge.B.X-edge.A.X);
         }
-        Media.PathGeometry Project(bool side,List<P> outer,List<P> hole,double shift,double thickness) {
+        Media.PathGeometry Project(int eye,bool side,List<P> outer,List<P> hole,double shift,double thickness) {
             var edges=new List<Edge>();
             foreach(var loop in new[]{outer,hole}) if(loop!=null) {
                 P a=loop.Last();
@@ -181,7 +201,7 @@ static partial class Geometry {
                     var high=new List<WPoint>();
                     for(int t=0;t<=count;t++) {
                         double x=a+(b-a)*t/count;
-                        P z=Bounds(side,x,Hit(active[k],x),Hit(active[k+1],x));
+                        P z=Bounds(eye,side,x,Hit(active[k],x),Hit(active[k+1],x));
                         var low=new WPoint(x,z.X+shift);
                         if(t==0) ctx.BeginFigure(low,true,true); else ctx.LineTo(low,true,false);
                         high.Add(new WPoint(x,z.Y+shift+thickness));
@@ -191,7 +211,7 @@ static partial class Geometry {
             }
             return strips.GetOutlinedPathGeometry(0.001,Media.ToleranceType.Absolute);
         }
-        Media.PathGeometry Wire(bool side,List<P> path) {
+        Media.PathGeometry Wire(int eye,bool side,List<P> path) {
             var line=new Media.StreamGeometry();
             using(var ctx=line.Open()) {
                 for(int j=0;j<path.Count;j++) {
@@ -199,7 +219,7 @@ static partial class Geometry {
                     int n=Math.Max(1,(int)Math.Ceiling(d.Norm/0.25));
                     for(int k=1;k<=n;k++) {
                         P p=a+d*((double)k/n);
-                        var q=new WPoint(side?p.Y:p.X,Depth(p)+lensT/2);
+                        var q=new WPoint(side?p.Y:p.X,Eye(eye,p)+lensT/2);
                         if(j==0) ctx.BeginFigure(q,false,false);else ctx.LineTo(q,true,false);
                     }
                 }
@@ -232,11 +252,11 @@ static partial class Geometry {
             w.WriteLine("OK 0");
             foreach(bool side in new[]{false,true}) {
                 double offset=mode=="C"?(lensT-browT)/2:-0.4-browT+(mode=="A"?inset:0);
-                Emit(w,"BROW",side,Project(side,brow,null,offset,browT));
+                Emit(w,"BROW",side,Project(-1,side,brow,null,offset,browT));
                 for(int i=0;i<2;i++) {
-                    Emit(w,"LENS",side,Project(side,lens[i],null,0,lensT));
-                    if(mode=="C") Emit(w,"WIRE",side,Wire(side,cord[i]));
-                    else Emit(w,"RIM",side,Project(side,rim[i],lens[i],-0.4,rimT));
+                    Emit(w,"LENS",side,Project(i,side,lens[i],null,0,lensT));
+                    if(mode=="C") Emit(w,"WIRE",side,Wire(i,side,cord[i]));
+                    else Emit(w,"RIM",side,Project(i,side,rim[i],lens[i],-0.4,rimT));
                 }
             }
         }

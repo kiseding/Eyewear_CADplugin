@@ -68,6 +68,35 @@ function Test-Brow {
     }
     if((Invoke-Geometry ($header+$a+$full.Replace('-9 0','-9 0').Replace('5 6' + "`n-9 0",'5 6' + "`n-7 0"))) -ne 'MK_LEFT'){throw 'MK accepted disconnected left bridge'}
     if((Invoke-Geometry ($header+$a.Replace('4 1 0','4 3 0')+$full)) -ne 'MK_THICK'){throw 'MK accepted excessive inset'}
+    # Intersect the emitted top outline at the bridge, both eye centres and ends.
+    # With zero tilt both edges should have the same sag, even at a different base.
+    foreach($case in '6 0','6 5','8 5','6 -5') {
+        $baseD,$angle=[int[]]$case.Split(' ')
+        $r=(523.0/$baseD).ToString([Globalization.CultureInfo]::InvariantCulture)
+        $rows=@(Invoke-Geometry ("MK`n$r`nA`n$angle 0 2 2 4 1 0`n"+$full))
+        if($rows[0] -ne 'OK 0' -or $rows[1] -notmatch '^BROW T (\d+)$'){throw "MK top outline: $($rows[0])"}
+        $n=[int]$Matches[1]
+        $points=foreach($row in $rows[2..($n+1)]){,([double[]]$row.Split(' '))}
+        $front=@{}
+        foreach($x in 0,-68,-35,-34,-33,-8,8,33,34,35,68){
+            $hits=foreach($i in 0..($n-1)){
+                $p=$points[$i-1]; $q=$points[$i]
+                if($p[0] -eq $x){$p[1]}
+                elseif(($p[0]-$x)*($q[0]-$x) -lt 0){$p[1]+($q[1]-$p[1])*($x-$p[0])/($q[0]-$p[0])}
+            }
+            $depth=$hits | Measure-Object -Minimum -Maximum
+            if($depth.Count -lt 2 -or [math]::Abs($depth.Maximum-$depth.Minimum-4) -gt 0.002){throw "MK thickness at $x ($case)"}
+            $front[$x]=$depth.Minimum
+            $expected=@{0=0;8=0.082038;33=1.398280;34=1.484472;35=1.573257;68=5.972307}[[math]::Abs($x)] * [math]::Sign($angle)
+            if([math]::Abs($front[$x]-$front[0]-$expected) -gt 0.002){throw "MK sag at $x ($case)"}
+        }
+        foreach($cx in -34,34){
+            $tangent=[math]::Atan(($front[$cx+1]-$front[$cx-1])/2)*180/[math]::PI
+            if([math]::Abs($tangent-[math]::Sign($cx)*$angle) -gt 0.05){throw "MK tangent at ${cx}: $tangent ($case)"}
+        }
+        Write-Output ('MK: {0} D, face {1}, right tangent {2:F3} deg, end sag {3:F4} mm' -f $baseD,$angle,$tangent,($front[68]-$front[0]))
+    }
+    if((Invoke-Geometry ($header+$a.Replace('5 8','30 0')+$full.Replace('68 16','69 16'))) -ne 'MK_WRAP'){throw 'MK accepted brow outside wrap radius'}
     Write-Output 'MK: 136 mm brow, 1 mm inset in both views, flush rim, lower wire, open/closed brow and invalid joints passed.'
 }
 Test-Brow
