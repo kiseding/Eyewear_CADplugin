@@ -395,9 +395,11 @@ static partial class Geometry {
             }
         }
     }
+    [STAThread]
     static int Main(string[] args) {
         Thread.CurrentThread.CurrentCulture=CultureInfo.InvariantCulture;
         if(args.Length!=1) return 2;
+        if(args[0]=="--install-hinges") return Hinges.Install();
         string result;
         try {
             using(var input=new StreamReader(args[0],Encoding.GetEncoding(936),true))

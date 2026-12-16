@@ -19,15 +19,18 @@ function Read-Lisp($file) {
     $s.TrimEnd()
 }
 $library=Read-Lisp 'Library.lsp'
+$localResources=@()
 if($WithHinges){
     $catalog=& "$root\hinges.ps1" -Download
     [IO.File]::WriteAllText("$dist\Eyewear-Hinges.lsp",$catalog,$utf8)
     $library=(Read-Lisp 'dist\Eyewear-Hinges.lsp') + "`n" + $library
+    $localResources+="/resource:$dist\Eyewear-Hinges.lsp,hinges"
 }
 $parts=foreach($file in 'Views.lsp','HammerTexture.lsp','SplineToArc.lsp','JP.lsp','Geometry.lsp','Brow.lsp','Menu.lsp') {
     Read-Lisp $file
 }
 $parts+=$library
+$parts+=Read-Lisp 'HingeDialog.lsp'
 $shared=[regex]::Matches((Read-Lisp 'JP.lsp'),'(?ms)^;; BEGIN portable\r?\n(.*?)^;; END portable')
 if($shared.Count -ne 2){throw 'Missing portable JP sections'}
 $cc=";;; Eyewear-CADCraft managed 1C8777B2`n" + (($shared | ForEach-Object {$_.Groups[1].Value}) -join "`n") + (Read-Lisp 'CadCraft.lsp') + "`n" + $library
@@ -60,7 +63,8 @@ $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if (!(Test-Path $csc)) {throw 'Install .NET Framework 4.x with the C# compiler.'}
 & $csc /nologo /target:winexe /platform:anycpu /codepage:65001 /optimize+ /r:System.Drawing.dll /r:System.Core.dll `
     "/r:$(Split-Path $csc)\WPF\WindowsBase.dll" "/r:$(Split-Path $csc)\WPF\PresentationCore.dll" `
-    "/out:$dist\Eyewear.Geometry.exe" "$root\Geometry.cs" "$root\Shield.cs" "$root\Brow.cs"
+    /r:System.Windows.Forms.dll "/resource:$root\Hinges.csv,models" `
+    "/out:$dist\Eyewear.Geometry.exe" "$root\Geometry.cs" "$root\Shield.cs" "$root\Brow.cs" "$root\Hinges.cs"
 if($LASTEXITCODE -ne 0){throw 'Geometry compilation failed'}
 $targets=if ($Platform -eq 'both') { 'x86','x64' } else { $Platform }
 foreach ($arch in $targets) {
@@ -68,7 +72,7 @@ foreach ($arch in $targets) {
     & $csc /nologo /target:winexe "/platform:$arch" /codepage:65001 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll `
         "/win32icon:$dist\Eyewear.ico" "/resource:$dist\Eyewear.lsp,tools" "/resource:$dist\Eyewear.mnu,menu" `
         "/resource:$root\Native.cuix,native" "/resource:$root\PackageContents.xml,package" "/resource:$root\Readme.txt,guide" `
-        "/resource:$dist\Eyewear-CADCraft.lsp,cadcraft" "/resource:$dist\Eyewear.Geometry.exe,geometry" "/out:$exe" "$root\Setup.cs"
+        "/resource:$dist\Eyewear-CADCraft.lsp,cadcraft" "/resource:$dist\Eyewear.Geometry.exe,geometry" @localResources "/out:$exe" "$root\Setup.cs"
     if($LASTEXITCODE -ne 0){throw "Compilation failed: $arch"}
     $bytes=[IO.File]::ReadAllBytes($exe)
     $machine=[BitConverter]::ToUInt16($bytes,([BitConverter]::ToInt32($bytes,60)+4))

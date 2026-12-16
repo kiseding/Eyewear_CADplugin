@@ -91,6 +91,7 @@
     (setq *ew:settings* (subst (cons key val) pair *ew:settings*))
     (setq *ew:settings* (cons (cons key val) *ew:settings*)))
   val)
+(defun c:LK () (lk:command))
 (defun c:EW (/ op)
   (initget "JP镜片标注 BB包络框 LK铰链库")
   (setq op (getkword "\nEyewear [JP 镜片标注 / BB 包络框 / LK 铰链库]（↓ 选项，回车退出）: "))

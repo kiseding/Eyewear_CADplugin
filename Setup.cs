@@ -73,6 +73,12 @@ public static class Package {
         files.Add(Path.Combine(home,"Eyewear.lsp"),Data("tools"));
         files.Add(Path.Combine(home,"Eyewear.Geometry.exe"),Data("geometry"));
         files.Add(Path.Combine(home,"使用说明.txt"),Data("guide"));
+        // A normal upgrade must not discard the user's offline catalog.
+        string catalog=Path.Combine(home,"Eyewear-Hinges.lsp");
+        bool managed=File.Exists(catalog) && File.ReadAllText(catalog).StartsWith(";; Nishimura Co., Ltd. | https://www.nsmr.jp/caddata_hinges",StringComparison.Ordinal);
+        if(remove && managed) files.Add(catalog,null);
+        if(!remove && (!File.Exists(catalog) || managed) && typeof(Package).Assembly.GetManifestResourceInfo("hinges")!=null)
+            files.Add(catalog,Data("hinges"));
         string[] platforms={"AC","ZW","GC","CAD"};
         foreach(string platform in platforms) files.Add(Path.Combine(home,platform,"Eyewear.mnu"),Data("menu"));
         files.Add(Path.Combine(home,@"AC\Native.cuix"),Data("native"));

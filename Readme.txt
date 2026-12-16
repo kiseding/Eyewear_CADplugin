@@ -2,7 +2,8 @@ Eyewear 0.1  |  Windows 眼镜 CAD 工具
 
 CADCraft 0.21.0：请使用安装器底部的「安装 / 修复 CADCraft 外挂」或「卸载 CADCraft 外挂」。每张图通过 acaddoc.lsp 加载。输入 EW 回车，开启动态输入和动态提示时按 ↓ 调出选项菜单；本版不支持自定义顶部菜单。也能直接输入 JP 镜片标注、BB 包络框或 LK 铰链库。JP、BB 仅支持世界 XY 平面 Z=0 的闭合轻多段线、圆和完整椭圆，选项在当前图纸会话内记忆。未识别命令时用 APPLOAD 加载 %APPDATA%\CADCraft\support\Eyewear-CADCraft.lsp。
 
-LK 铰链库（所有平台）：在毫米模型空间、世界坐标系中，输入编号 1 至 16 或原厂型号，指定圆头中心，输入逆时针角度，按 1:1 插入。回车沿用上次型号和角度。原图：https://www.nsmr.jp/caddata_hinges 。本机带库版可离线使用；普通版请用 APPLOAD 加载本机运行 build.ps1 -WithHinges 生成的 dist\Eyewear-Hinges.lsp。图库为铰链轮廓，不含螺丝。
+LK 铰链库：在毫米模型空间、世界坐标系中，点选型号预览，双击或点「指定插入点」，指定圆头中心和逆时针角度，按 1:1 插入。Windows 命令行用 -LK，CADCraft 用 LK，输入编号 1 至 16 或型号。图库为铰链轮廓，不含螺丝。
+换电脑后，AutoCAD、中望或浩辰普通版首次输入 LK，点「是」从西村金属官网下载 16 份原图并校验，约 1.2 MB。文件保存在 %APPDATA%\Eyewear\Eyewear-Hinges.lsp，以后可离线使用。无法联网时用带库版修复，或复制该文件到同一目录。旧版及 CADCraft 可用 APPLOAD 加载该文件。原图：https://www.nsmr.jp/caddata_hinges 。
 
 以下为 AutoCAD、中望 CAD、浩辰 CAD 版说明：
 
